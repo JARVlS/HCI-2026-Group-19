@@ -86,7 +86,20 @@ $$
 T_p = \sum_{v\in A(c)}\big(a + b\log_2(n_v+1)\big) \;+\; R\,\frac{|c|+1}{2} \;+\; u_p\,R\,\frac{N+1}{2}
 $$
 
-**Where it comes from.** Cockburn, Gutwin & Greenberg (2007) predict the time to select a menu item as a search/decision time plus a pointing time (Fitts' law); the search time moves with practice from a linear visual search (novice) to a Hick–Hyman decision, logarithmic in the number of items (expert) [Hick 1952; Hyman 1953]. We adopt this idea for the tree view: topic labels are short and known, so choosing among the $n_v$ options at a choice point $v\in A(c)$ uses the Hick–Hyman form; questions are long texts without a label, so they are scanned linearly, on average $(|c|+1)/2$; pointing and clicking per level is a constant $a$ (KLM), and the levels add up as in a cascading menu. A misfiled question is found by scanning the whole history. This is the breadth/depth trade-off of hierarchical menus [Miller 1981; Kiger 1984]. Summed over the questions, $T_p$ gives the expected selection time $T=\sum_i p_i t_i$ of the lecture's menu example; we use it both as the **objective** and to **evaluate** all designs.
+**How we derived it.** We did not fit a model of our own; we assembled $T_p$ from published models of menu selection, in six steps.
+
+1. *Starting point: a model of menu selection.* Cockburn, Gutwin & Greenberg (2007) predict the time to select an item from a menu as a pointing time (Fitts' law) plus a search/decision time. The search/decision time depends on experience. A novice does not know where the item is and searches the items one after the other, so the time grows **linearly** with the number of items (visual search). An expert knows the menu and only decides among the items, so the time follows the Hick–Hyman law and grows **logarithmically**, $b\log_2(n+1)$ [Hick 1952; Hyman 1953]. With practice the prediction moves from the first form to the second.
+2. *From one menu to a tree.* A lookup in our tree view is a sequence of menu selections, one per level: the forest offers the groups, a group its trees, a topic its branches. The times of the levels add up along the path $A(c)$, as in a cascading menu. Studies of hierarchical menus show the resulting trade-off: more levels cost more selections, more items per level cost longer decisions, and broad, shallow menus are usually fastest [Miller 1981; Kiger 1984].
+3. *One level.* Each level costs pointing plus deciding. For pointing we use the constant $a = 1.1$ s, the pointing operator $P$ of the Keystroke-Level Model [Card, Moran & Newell 1980], instead of Fitts' law: the rows of the tree view have about the same size and distance, so the Fitts term would be nearly the same at every level. For deciding we use the expert form, $b\log_2(n_v+1)$ with $b = 0.15$ s/bit [Card, Moran & Newell 1983]. The expert form fits because topic and group labels are short, meaningful, and chosen by the student's own earlier questions.
+4. *Inside a topic.* The questions of a topic are long texts in no meaningful order, which the student cannot learn by position, so we use the novice form, a linear search. If the target is equally likely at any position and the student stops when they find it (serial self-terminating search), they read $(|c|+1)/2$ questions on average. The time per question, $R = 1.0$ s for a line of about eight words read while skimming, is our own estimate, not a published value.
+5. *Misfiled questions.* If a question is not in the topic where the student looks first, they fall back to the same linear search over the whole history of $N$ questions: $(N+1)/2$ on average. Whether this happens ($u_p$) comes from the LLM's fit scores (Section 2).
+6. *From one lookup to the objective.* The lecture's model of a menu is the expected selection time $T=\sum_i p_i t_i$: the time of each item weighted by how often it is used. With every question looked up equally often, $H$ times, this is $H\sum_p T_p$. We use it both as the **objective** and to **evaluate** all designs. The one-time costs follow from the same model: a moved question is first looked for in its old place, an unsuccessful search that navigates there and reads the whole topic ($\mu_p$), and a new label is read once ($\lambda = R$).
+
+**What we simplified.** Compared with the Keystroke-Level Model and with Cockburn et al., we left out four things.
+- *The click.* KLM counts a level as pointing ($P$, 1.1 s) plus a button press ($K$, about 0.2 s); we only count $P$. Adding the click ($a = 1.3$ s) changes one decision of the session: at step 1, $n_1$ is added to *Gradient descent* instead of splitting it (outcome (a) instead of (e)); all later outcomes stay the same. The split is therefore a close call, consistent with the what-if analysis below.
+- *Mental preparation.* KLM adds an operator $M$ (1.35 s) before each unit of thinking. One $M$ per lookup is the same for every design and cannot change any decision, so we omit it. The decision at each level is the Hick–Hyman term instead; unlike $M$, it grows with the number of options, which is the point of the breadth/depth trade-off. For the same reason we omit homing ($H_{KLM}$, moving the hand to the mouse), which happens once per lookup in every design.
+- *Fitts' law.* Pointing is a constant per level (step 3).
+- *Learning.* Cockburn et al. model the transition from novice to expert. We fix it instead: labels are always chosen like an expert, questions are always scanned like a novice. A student who has used a topic often may remember where a question is and read less.
 
 **Objective** (minimize, seconds):
 
@@ -100,15 +113,15 @@ written with the linearization variables of Section 2 (navigation $N\sum_k (a+b\
 
 | | value | justification |
 |---|---|---|
-| $a$ | 1.1 s | open one level: point and click (KLM pointing $P$ [Card et al. 1980]) |
+| $a$ | 1.1 s | open one level: KLM pointing operator $P$ [Card et al. 1980]; the click is not added (see above) |
 | $b$ | 0.15 s/bit | Hick–Hyman slope, about 150 ms/bit [Card et al. 1983] |
-| $R$ | 1.0 s | read one question (≈ 8 words) while skimming for a known one |
+| $R$ | 1.0 s | read one question (≈ 8 words) while skimming for a known one (our estimate) |
 | $\lambda$, $\lambda_G$ | 1.0 s | read a new label once ($= R$) |
 | $\mu_p$ | derived | one failed lookup in the old place (≈ 6.6 s for a question in *Gradient descent* at the start) |
 | $H$ | 10 | future lookups of every question (assumption; varied 1–40) |
 | $F$ | 5 s | re-orientation after any restructure (assumption; varied 0–40) |
 
-$a$, $b$ and $R$ come from standard models; $H$ and $F$ are our assumptions, and the what-if analysis shows which decisions depend on them. Two prompts with identical scores cost the same to move; a tie-breaker of 0.001 s per later question moves the more recent one. Gurobi solves every step to proven optimality (MIPGap 0).
+$a$ and $b$ come from standard models, $R$ is our estimate; $H$ and $F$ are our assumptions, and the what-if analysis shows which decisions depend on them. Two prompts with identical scores cost the same to move; a tie-breaker of 0.001 s per later question moves the more recent one. Gurobi solves every step to proven optimality (MIPGap 0).
 
 **Why this is not a simple rule.** The greedy rule "every prompt into its best-fitting topic" ignores old prompts and the length of topics. The reading term rewards splitting a long topic, even by moving old prompts; navigation and new labels penalize many small topics; the disruption terms penalize moving.
 
@@ -164,12 +177,20 @@ In every run the IP's total time is below that of the greedy rule H2.
 
 **Critical examination** (§9).
 - *Inputs.* One run of one model, not compared with human ratings; the CLI has no temperature setting, so reproducibility relies on the frozen answers. The baselines and what-if runs reuse answers collected along the IP's own path (no unrated pair was needed, but on other paths the LLM might have proposed other topics). The LLM's topics and scores are taken as they are: e.g. $p_0$ ("What does an activation function do?") stays in *Neural networks*, because the LLM rates it 5 there and 5 for *Activation functions*.
-- *User model.* $a$, $b$, $R$ are literature values, not fitted to our tree view; $H$ and $F$ are assumptions. Labels are assumed to be recognised perfectly, a misfiled question costs a scan of the whole history wherever it is, and visual clutter is not modelled, so topics for single questions are close calls. Topics are never moved, renamed or merged; at most one new topic per step; decisions are myopic.
+- *User model.* $a$ and $b$ are literature values and $R$ is our estimate, none fitted to our tree view; $H$ and $F$ are assumptions. The model is simplified from KLM and Cockburn et al. (no click, no mental preparation, no Fitts' law, no learning; Section 3); adding the click alone ($a = 1.3$ s) keeps *Gradient descent* unsplit at step 1. Labels are assumed to be recognised perfectly, a misfiled question costs a scan of the whole history wherever it is, and visual clutter is not modelled, so topics for single questions are close calls. Topics are never moved, renamed or merged; at most one new topic per step; decisions are myopic.
 - *Evaluation.* One short scripted session written by us, with an overloaded starting topic and questions chosen so that every outcome occurs; we reworded two starting questions after a first run in which the LLM rated them 5 for *Gradient descent* as well as for *Learning rate*. The ideal forest is one reasonable grouping (10 "together" pairs). Lookup time comes from the model the IP optimizes; only F1 is independent. Whether students really find their questions faster is tested in Milestone 4, whose logged lookup times could also be used to fit $a$, $b$, $R$ and $H$.
 
 **Use in the prototype.** The IP's forest after every step is exported to `export/ip_forest_sequence.json` (§10) and is condition B of the Milestone 4 A/B test; condition A is the chronological list (H0) or the greedy rule (H2).
 
-**References.** Anthropic (2026), Claude Haiku 5.5, accessed 27 Nov 2026. — Card, Moran & Newell (1980), The keystroke-level model for user performance time with interactive systems, *CACM* 23(7). — Card, Moran & Newell (1983), *The Psychology of Human-Computer Interaction*. — Cockburn, Gutwin & Greenberg (2007), A predictive model of menu performance, *CHI '07*. — Hick (1952), On the rate of gain of information, *QJEP* 4(1). — Hyman (1953), Stimulus information as a determinant of reaction time, *J. Exp. Psychol.* 45(3). — Kiger (1984), The depth/breadth trade-off in the design of menu-driven user interfaces, *IJMMS* 20(2). — Miller (1981), The depth/breadth tradeoff in hierarchical computer menus, *Proc. HFS* 25(1).
+**References.**
+- Anthropic (2026). Claude Haiku 5.5 (`claude-haiku-5-5`), accessed through the Claude Code CLI on 27 Nov 2026.
+- Card, S. K., Moran, T. P., & Newell, A. (1980). The keystroke-level model for user performance time with interactive systems. *Communications of the ACM*, 23(7), 396–410. https://doi.org/10.1145/358886.358895
+- Card, S. K., Moran, T. P., & Newell, A. (1983). *The Psychology of Human-Computer Interaction*. Lawrence Erlbaum.
+- Cockburn, A., Gutwin, C., & Greenberg, S. (2007). A predictive model of menu performance. *Proc. CHI 2007*, 627–636. https://doi.org/10.1145/1240624.1240723
+- Hick, W. E. (1952). On the rate of gain of information. *Quarterly Journal of Experimental Psychology*, 4(1), 11–26. https://doi.org/10.1080/17470215208416600
+- Hyman, R. (1953). Stimulus information as a determinant of reaction time. *Journal of Experimental Psychology*, 45(3), 188–196. https://doi.org/10.1037/h0056940
+- Kiger, J. I. (1984). The depth/breadth trade-off in the design of menu-driven user interfaces. *International Journal of Man-Machine Studies*, 20(2), 201–213. https://doi.org/10.1016/S0020-7373(84)80018-8
+- Miller, D. P. (1981). The depth/breadth tradeoff in hierarchical computer menus. *Proc. Human Factors Society Annual Meeting*, 25(1), 296–300. https://doi.org/10.1177/107118138102500179
 
 ---
 
