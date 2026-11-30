@@ -1,0 +1,1 @@
+{"proposal": {"id": "NEW", "name": "Eigenvectors", "parent": "MX"}, "new_question": {"LS": 3, "MX": 4, "T1": 3, "NEW": 5}, "earlier_questions": {"p0": {"LS": 5, "NEW": 3}, "p1": {"LS": 5, "NEW": 3}, "p2": {"MX": 5, "NEW": 3}, "p3": {"T1": 5, "NEW": 2}, "p4": {"T1": 5, "NEW": 2}, "p5": {"MX": 5, "NEW": 3}, "n1": {"T1": 5, "NEW": 2}}}

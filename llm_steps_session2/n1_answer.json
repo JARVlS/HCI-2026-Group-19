@@ -1,0 +1,1 @@
+{"proposal": {"id": "NEW", "name": "Determinants", "parent": "MX"}, "new_question": {"LS": 3, "MX": 4, "NEW": 5}, "earlier_questions": {"p0": {"LS": 5, "MX": 3, "NEW": 1}, "p1": {"LS": 5, "MX": 2, "NEW": 1}, "p2": {"LS": 2, "MX": 5, "NEW": 1}, "p3": {"LS": 2, "MX": 4, "NEW": 5}, "p4": {"LS": 2, "MX": 4, "NEW": 5}, "p5": {"LS": 1, "MX": 5, "NEW": 1}}}

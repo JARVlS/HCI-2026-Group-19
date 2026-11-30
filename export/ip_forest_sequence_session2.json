@@ -1,0 +1,609 @@
+{
+ "source": "LLM, step by step (Claude Haiku 5.5 (claude-haiku-5-5), one fresh conversation per question that sees only that step's prompt); answers in llm_steps_session2/",
+ "params": {
+  "H": 10,
+  "a": 1.1,
+  "b": 0.15,
+  "R": 1.0,
+  "lam": 1.0,
+  "lam_G": 1.0,
+  "F": 5.0,
+  "MAX_NEW": 1
+ },
+ "start": {
+  "groups": {
+   "G1": "Linear algebra"
+  },
+  "topics": {
+   "LS": {
+    "label": "Linear systems",
+    "parent": "G1"
+   },
+   "MX": {
+    "label": "Matrices",
+    "parent": "G1"
+   }
+  },
+  "assign": {
+   "p0": "LS",
+   "p1": "LS",
+   "p2": "MX",
+   "p3": "MX",
+   "p4": "MX",
+   "p5": "MX"
+  }
+ },
+ "steps": [
+  {
+   "step": 1,
+   "question": "n1",
+   "text": "What does the determinant tell me about a matrix?",
+   "outcome": "(e) restructure: move p3, p4 + new branch",
+   "groups": {
+    "G1": "Linear algebra"
+   },
+   "topics": {
+    "LS": {
+     "label": "Linear systems",
+     "parent": "G1"
+    },
+    "MX": {
+     "label": "Matrices",
+     "parent": "G1"
+    },
+    "T1": {
+     "label": "Determinants",
+     "parent": "MX"
+    }
+   },
+   "assign": {
+    "p0": "LS",
+    "p1": "LS",
+    "p2": "MX",
+    "p3": "T1",
+    "p4": "T1",
+    "p5": "MX",
+    "n1": "T1"
+   }
+  },
+  {
+   "step": 2,
+   "question": "n2",
+   "text": "What is an eigenvector?",
+   "outcome": "(b) new branch",
+   "groups": {
+    "G1": "Linear algebra"
+   },
+   "topics": {
+    "LS": {
+     "label": "Linear systems",
+     "parent": "G1"
+    },
+    "MX": {
+     "label": "Matrices",
+     "parent": "G1"
+    },
+    "T1": {
+     "label": "Determinants",
+     "parent": "MX"
+    },
+    "T2": {
+     "label": "Eigenvectors",
+     "parent": "MX"
+    }
+   },
+   "assign": {
+    "p0": "LS",
+    "p1": "LS",
+    "p2": "MX",
+    "p3": "T1",
+    "p4": "T1",
+    "p5": "MX",
+    "n1": "T1",
+    "n2": "T2"
+   }
+  },
+  {
+   "step": 3,
+   "question": "n3",
+   "text": "How do I compute the inverse of a 2x2 matrix?",
+   "outcome": "(b) new branch",
+   "groups": {
+    "G1": "Linear algebra"
+   },
+   "topics": {
+    "LS": {
+     "label": "Linear systems",
+     "parent": "G1"
+    },
+    "MX": {
+     "label": "Matrices",
+     "parent": "G1"
+    },
+    "T1": {
+     "label": "Determinants",
+     "parent": "MX"
+    },
+    "T2": {
+     "label": "Eigenvectors",
+     "parent": "MX"
+    },
+    "T3": {
+     "label": "Matrix inverse",
+     "parent": "MX"
+    }
+   },
+   "assign": {
+    "p0": "LS",
+    "p1": "LS",
+    "p2": "MX",
+    "p3": "T1",
+    "p4": "T1",
+    "p5": "MX",
+    "n1": "T1",
+    "n2": "T2",
+    "n3": "T3"
+   }
+  },
+  {
+   "step": 4,
+   "question": "n4",
+   "text": "What were the main causes of the French Revolution?",
+   "outcome": "(d) new group",
+   "groups": {
+    "G1": "Linear algebra",
+    "G2": "History"
+   },
+   "topics": {
+    "LS": {
+     "label": "Linear systems",
+     "parent": "G1"
+    },
+    "MX": {
+     "label": "Matrices",
+     "parent": "G1"
+    },
+    "T1": {
+     "label": "Determinants",
+     "parent": "MX"
+    },
+    "T2": {
+     "label": "Eigenvectors",
+     "parent": "MX"
+    },
+    "T3": {
+     "label": "Matrix inverse",
+     "parent": "MX"
+    },
+    "T4": {
+     "label": "French Revolution",
+     "parent": "G2"
+    }
+   },
+   "assign": {
+    "p0": "LS",
+    "p1": "LS",
+    "p2": "MX",
+    "p3": "T1",
+    "p4": "T1",
+    "p5": "MX",
+    "n1": "T1",
+    "n2": "T2",
+    "n3": "T3",
+    "n4": "T4"
+   }
+  },
+  {
+   "step": 5,
+   "question": "n5",
+   "text": "When is a matrix invertible?",
+   "outcome": "(a) add to existing topic",
+   "groups": {
+    "G1": "Linear algebra",
+    "G2": "History"
+   },
+   "topics": {
+    "LS": {
+     "label": "Linear systems",
+     "parent": "G1"
+    },
+    "MX": {
+     "label": "Matrices",
+     "parent": "G1"
+    },
+    "T1": {
+     "label": "Determinants",
+     "parent": "MX"
+    },
+    "T2": {
+     "label": "Eigenvectors",
+     "parent": "MX"
+    },
+    "T3": {
+     "label": "Matrix inverse",
+     "parent": "MX"
+    },
+    "T4": {
+     "label": "French Revolution",
+     "parent": "G2"
+    }
+   },
+   "assign": {
+    "p0": "LS",
+    "p1": "LS",
+    "p2": "MX",
+    "p3": "T1",
+    "p4": "T1",
+    "p5": "MX",
+    "n1": "T1",
+    "n2": "T2",
+    "n3": "T3",
+    "n4": "T4",
+    "n5": "T3"
+   }
+  },
+  {
+   "step": 6,
+   "question": "n6",
+   "text": "How do I diagonalize a matrix?",
+   "outcome": "(a) add to existing topic",
+   "groups": {
+    "G1": "Linear algebra",
+    "G2": "History"
+   },
+   "topics": {
+    "LS": {
+     "label": "Linear systems",
+     "parent": "G1"
+    },
+    "MX": {
+     "label": "Matrices",
+     "parent": "G1"
+    },
+    "T1": {
+     "label": "Determinants",
+     "parent": "MX"
+    },
+    "T2": {
+     "label": "Eigenvectors",
+     "parent": "MX"
+    },
+    "T3": {
+     "label": "Matrix inverse",
+     "parent": "MX"
+    },
+    "T4": {
+     "label": "French Revolution",
+     "parent": "G2"
+    }
+   },
+   "assign": {
+    "p0": "LS",
+    "p1": "LS",
+    "p2": "MX",
+    "p3": "T1",
+    "p4": "T1",
+    "p5": "MX",
+    "n1": "T1",
+    "n2": "T2",
+    "n3": "T3",
+    "n4": "T4",
+    "n5": "T3",
+    "n6": "T2"
+   }
+  },
+  {
+   "step": 7,
+   "question": "n7",
+   "text": "How does Gram-Schmidt make a set of vectors orthonormal?",
+   "outcome": "(c) new tree",
+   "groups": {
+    "G1": "Linear algebra",
+    "G2": "History"
+   },
+   "topics": {
+    "LS": {
+     "label": "Linear systems",
+     "parent": "G1"
+    },
+    "MX": {
+     "label": "Matrices",
+     "parent": "G1"
+    },
+    "T1": {
+     "label": "Determinants",
+     "parent": "MX"
+    },
+    "T2": {
+     "label": "Eigenvectors",
+     "parent": "MX"
+    },
+    "T3": {
+     "label": "Matrix inverse",
+     "parent": "MX"
+    },
+    "T4": {
+     "label": "French Revolution",
+     "parent": "G2"
+    },
+    "T6": {
+     "label": "Orthonormal bases",
+     "parent": "G1"
+    }
+   },
+   "assign": {
+    "p0": "LS",
+    "p1": "LS",
+    "p2": "MX",
+    "p3": "T1",
+    "p4": "T1",
+    "p5": "MX",
+    "n1": "T1",
+    "n2": "T2",
+    "n3": "T3",
+    "n4": "T4",
+    "n5": "T3",
+    "n6": "T2",
+    "n7": "T6"
+   }
+  },
+  {
+   "step": 8,
+   "question": "n8",
+   "text": "What is a basis of a vector space?",
+   "outcome": "(c) new tree",
+   "groups": {
+    "G1": "Linear algebra",
+    "G2": "History"
+   },
+   "topics": {
+    "LS": {
+     "label": "Linear systems",
+     "parent": "G1"
+    },
+    "MX": {
+     "label": "Matrices",
+     "parent": "G1"
+    },
+    "T1": {
+     "label": "Determinants",
+     "parent": "MX"
+    },
+    "T2": {
+     "label": "Eigenvectors",
+     "parent": "MX"
+    },
+    "T3": {
+     "label": "Matrix inverse",
+     "parent": "MX"
+    },
+    "T4": {
+     "label": "French Revolution",
+     "parent": "G2"
+    },
+    "T6": {
+     "label": "Orthonormal bases",
+     "parent": "G1"
+    },
+    "T7": {
+     "label": "Bases",
+     "parent": "G1"
+    }
+   },
+   "assign": {
+    "p0": "LS",
+    "p1": "LS",
+    "p2": "MX",
+    "p3": "T1",
+    "p4": "T1",
+    "p5": "MX",
+    "n1": "T1",
+    "n2": "T2",
+    "n3": "T3",
+    "n4": "T4",
+    "n5": "T3",
+    "n6": "T2",
+    "n7": "T6",
+    "n8": "T7"
+   }
+  },
+  {
+   "step": 9,
+   "question": "n9",
+   "text": "What does the rank-nullity theorem say?",
+   "outcome": "(b) new branch",
+   "groups": {
+    "G1": "Linear algebra",
+    "G2": "History"
+   },
+   "topics": {
+    "LS": {
+     "label": "Linear systems",
+     "parent": "G1"
+    },
+    "MX": {
+     "label": "Matrices",
+     "parent": "G1"
+    },
+    "T1": {
+     "label": "Determinants",
+     "parent": "MX"
+    },
+    "T2": {
+     "label": "Eigenvectors",
+     "parent": "MX"
+    },
+    "T3": {
+     "label": "Matrix inverse",
+     "parent": "MX"
+    },
+    "T4": {
+     "label": "French Revolution",
+     "parent": "G2"
+    },
+    "T6": {
+     "label": "Orthonormal bases",
+     "parent": "G1"
+    },
+    "T7": {
+     "label": "Bases",
+     "parent": "G1"
+    },
+    "T8": {
+     "label": "Rank and nullity",
+     "parent": "MX"
+    }
+   },
+   "assign": {
+    "p0": "LS",
+    "p1": "LS",
+    "p2": "MX",
+    "p3": "T1",
+    "p4": "T1",
+    "p5": "MX",
+    "n1": "T1",
+    "n2": "T2",
+    "n3": "T3",
+    "n4": "T4",
+    "n5": "T3",
+    "n6": "T2",
+    "n7": "T6",
+    "n8": "T7",
+    "n9": "T8"
+   }
+  },
+  {
+   "step": 10,
+   "question": "n10",
+   "text": "How do I project a vector onto a subspace?",
+   "outcome": "(a) add to existing topic",
+   "groups": {
+    "G1": "Linear algebra",
+    "G2": "History"
+   },
+   "topics": {
+    "LS": {
+     "label": "Linear systems",
+     "parent": "G1"
+    },
+    "MX": {
+     "label": "Matrices",
+     "parent": "G1"
+    },
+    "T1": {
+     "label": "Determinants",
+     "parent": "MX"
+    },
+    "T2": {
+     "label": "Eigenvectors",
+     "parent": "MX"
+    },
+    "T3": {
+     "label": "Matrix inverse",
+     "parent": "MX"
+    },
+    "T4": {
+     "label": "French Revolution",
+     "parent": "G2"
+    },
+    "T6": {
+     "label": "Orthonormal bases",
+     "parent": "G1"
+    },
+    "T7": {
+     "label": "Bases",
+     "parent": "G1"
+    },
+    "T8": {
+     "label": "Rank and nullity",
+     "parent": "MX"
+    }
+   },
+   "assign": {
+    "p0": "LS",
+    "p1": "LS",
+    "p2": "MX",
+    "p3": "T1",
+    "p4": "T1",
+    "p5": "MX",
+    "n1": "T1",
+    "n2": "T2",
+    "n3": "T3",
+    "n4": "T4",
+    "n5": "T3",
+    "n6": "T2",
+    "n7": "T6",
+    "n8": "T7",
+    "n9": "T8",
+    "n10": "T6"
+   }
+  },
+  {
+   "step": 11,
+   "question": "n11",
+   "text": "Why does a symmetric matrix have real eigenvalues?",
+   "outcome": "(a) add to existing topic",
+   "groups": {
+    "G1": "Linear algebra",
+    "G2": "History"
+   },
+   "topics": {
+    "LS": {
+     "label": "Linear systems",
+     "parent": "G1"
+    },
+    "MX": {
+     "label": "Matrices",
+     "parent": "G1"
+    },
+    "T1": {
+     "label": "Determinants",
+     "parent": "MX"
+    },
+    "T2": {
+     "label": "Eigenvectors",
+     "parent": "MX"
+    },
+    "T3": {
+     "label": "Matrix inverse",
+     "parent": "MX"
+    },
+    "T4": {
+     "label": "French Revolution",
+     "parent": "G2"
+    },
+    "T6": {
+     "label": "Orthonormal bases",
+     "parent": "G1"
+    },
+    "T7": {
+     "label": "Bases",
+     "parent": "G1"
+    },
+    "T8": {
+     "label": "Rank and nullity",
+     "parent": "MX"
+    }
+   },
+   "assign": {
+    "p0": "LS",
+    "p1": "LS",
+    "p2": "MX",
+    "p3": "T1",
+    "p4": "T1",
+    "p5": "MX",
+    "n1": "T1",
+    "n2": "T2",
+    "n3": "T3",
+    "n4": "T4",
+    "n5": "T3",
+    "n6": "T2",
+    "n7": "T6",
+    "n8": "T7",
+    "n9": "T8",
+    "n10": "T6",
+    "n11": "T2"
+   }
+  }
+ ]
+}

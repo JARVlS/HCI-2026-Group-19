@@ -1,0 +1,46 @@
+{
+ "n1": {
+  "model": "claude-haiku-5-5",
+  "via": "claude-cli"
+ },
+ "n2": {
+  "model": "claude-haiku-5-5",
+  "via": "claude-cli"
+ },
+ "n3": {
+  "model": "claude-haiku-5-5",
+  "via": "claude-cli"
+ },
+ "n4": {
+  "model": "claude-haiku-5-5",
+  "via": "claude-cli"
+ },
+ "n5": {
+  "model": "claude-haiku-5-5",
+  "via": "claude-cli"
+ },
+ "n6": {
+  "model": "claude-haiku-5-5",
+  "via": "claude-cli"
+ },
+ "n7": {
+  "model": "claude-haiku-5-5",
+  "via": "claude-cli"
+ },
+ "n8": {
+  "model": "claude-haiku-5-5",
+  "via": "claude-cli"
+ },
+ "n9": {
+  "model": "claude-haiku-5-5",
+  "via": "claude-cli"
+ },
+ "n10": {
+  "model": "claude-haiku-5-5",
+  "via": "claude-cli"
+ },
+ "n11": {
+  "model": "claude-haiku-5-5",
+  "via": "claude-cli"
+ }
+}

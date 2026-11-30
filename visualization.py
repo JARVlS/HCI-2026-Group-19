@@ -28,7 +28,7 @@ import pandas as pd
 from IPython.display import HTML, display
 
 import forest
-from session import SESSION, INITIAL_GROUPS, all_prompts
+from active_session import SESSION, INITIAL_GROUPS, all_prompts
 
 COL = {"new": "#2a78d6", "moved": "#eb6834", "old": "#b8b7b2", "ink": "#0b0b0b",
        "muted": "#52514e", "wood": "#8c8579", "warn": "#e34948"}

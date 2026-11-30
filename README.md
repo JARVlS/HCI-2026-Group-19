@@ -14,11 +14,13 @@ new prompt + current forest -> [LLM judge] -> proposal and scores -> [integer pr
 |---|---|
 | `ui_optimization.ipynb` | The main notebook: model, results, comparison, what-if analysis |
 | `session.py` | The scripted session: starting forest (with an overloaded topic), the 11 questions in order, and the hand-made ideal forest used only for evaluation |
+| `session2.py` | A second session: linear algebra, with one history question as an unrelated subject (same format) |
+| `active_session.py` | Loads the session chosen in the notebook's setup cell (`SESSION_FILE`), with its folder of saved answers and its export file |
 | `judge.py` | The LLM judge: builds the prompt for one new question (propose a new topic, then rate questions against topics) from a fixed template, reads the JSON answer, and gets the answer of a step (`judge.answer`: the saved one, or a new one from Claude Haiku 5.5 through the Anthropic API or the Claude Code CLI) |
-| `llm_steps/` | The prompt and the LLM's answer for every question, and which model answered (`answered_by.json`) |
+| `llm_steps/`, `llm_steps_session2/` | The prompt and the LLM's answer for every question, and which model answered (`answered_by.json`), one folder per session |
 | `forest.py` | Bookkeeping of the forest: states, open proposals, applying a decision, naming the outcome (a)–(e), the chronological baseline H0, replaying the LLM answers along the IP's path, and the export |
 | `visualization.py` | Figures, animations and tables of the notebook |
-| `export/ip_forest_sequence.json` | The forest after every step of the IP run, for the prototype (Milestone 4) |
+| `export/ip_forest_sequence.json`, `export/ip_forest_sequence_session2.json` | The forest after every step of the IP run, for the prototype (Milestone 4) |
 | `requirements.txt` | Python packages |
 
 ## How to run
@@ -33,11 +35,13 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt    # pinned to the versions of our .venv; includes ipykernel for VS Code
 ```
 
-Open `ui_optimization.ipynb` in VS Code, choose the kernel of `.venv` (*Select Kernel → Python Environments → .venv*) and run all cells. For Jupyter Lab instead, also `pip install jupyterlab` and run `jupyter lab ui_optimization.ipynb`. The notebook needs `session.py`, `judge.py`, `visualization.py` and `llm_steps/` next to it; locally it never downloads anything, and the first cell stops with a clear error if one of them is missing.
+Open `ui_optimization.ipynb` in VS Code, choose the kernel of `.venv` (*Select Kernel → Python Environments → .venv*) and run all cells. For Jupyter Lab instead, also `pip install jupyterlab` and run `jupyter lab ui_optimization.ipynb`. The notebook needs `session.py`, `active_session.py`, `judge.py`, `forest.py`, `visualization.py` and `llm_steps/` next to it; locally it never downloads anything, and the first cell stops with a clear error if one of them is missing.
 
 In VS Code, choose the `.venv` kernel again after re-creating the environment: a kernel that points to an old or another project's environment fails with "notebook controller is DISPOSED".
 
 **In Google Colab (optional).** Click the button above and run all cells. In Colab only, the first cell downloads this repository from GitHub and installs Gurobi; everything else is the same as locally.
+
+**Another session.** Set `SESSION_FILE = "session2.py"` in the notebook's setup cell, restart the kernel and run all cells: the questions come from `session2.py`, the answers from `llm_steps_session2/`, and the export goes to `export/ip_forest_sequence_session2.json`. For a new session, copy `session.py` to `sessionN.py`, edit it and set `SESSION_FILE = "sessionN.py"`; the first run asks the LLM (see below).
 
 ## Where the proposals and scores come from
 
@@ -73,6 +77,6 @@ To collect new answers (only after changing the questions or the parameters): de
 
 | To change | Edit |
 |---|---|
-| Questions | `session.py`, then delete `llm_steps/*_answer.json` and re-run |
+| Questions | `session.py` (or another session file), then delete the answers in its `llm_steps*/` folder and re-run |
 | Parameters (H, a, b, R, λ, λ_G, F) | `PARAMS` in the notebook, Section 3. This changes the IP's path and thus the prompts, so delete `llm_steps/*_answer.json` and re-run; the what-if runs (Section 8) instead reuse the saved answers |
 | Look of the figures | `visualization.py` |

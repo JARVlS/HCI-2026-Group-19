@@ -1,0 +1,1 @@
+{"proposal": {"id": "NEW", "name": "Diagonalization", "parent": "T2"}, "new_question": {"LS": 2, "MX": 3, "T1": 2, "T2": 4, "T3": 2, "T4": 1, "NEW": 5}, "earlier_questions": {"p0": {"NEW": 2}, "p1": {"NEW": 1}, "p2": {"NEW": 2}, "p3": {"NEW": 2}, "p4": {"NEW": 2}, "p5": {"NEW": 2}, "n1": {"NEW": 2}, "n2": {"NEW": 4}, "n3": {"NEW": 2}, "n4": {"NEW": 1}, "n5": {"NEW": 2}}}

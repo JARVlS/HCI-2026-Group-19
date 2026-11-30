@@ -9,7 +9,7 @@ Three parts:
   step_prompt(...)   builds the prompt for one new question: what the prototype sends to the LLM every time
                      the student asks something. It shows only the forest so far and the new question.
   parse_step(...)    reads the JSON answer back and checks it.
-  answer(...)        returns the answer for one step: the saved one in llm_steps/ if it exists (and belongs
+  answer(...)        returns the answer for one step: the saved one in STEP_DIR (llm_steps/) if it exists (and belongs
                      to exactly this prompt), otherwise a new one from the LLM, which is then saved.
                      ask(prompt) calls the LLM: the Anthropic API if ANTHROPIC_API_KEY is set, otherwise the
                      Claude Code CLI on the logged-in Claude subscription.
@@ -28,6 +28,8 @@ import shutil
 import subprocess
 import tempfile
 import urllib.request
+
+import active_session
 
 NEW_GROUP = "NEW_GROUP:"   # parent prefix of a proposal that opens a new group
 
@@ -213,7 +215,7 @@ def _check_row(row, topics, where):
 
 # ------------------------------------------------------------------ calling the LLM
 MODEL = "claude-haiku-5-5"          # Claude Haiku 5.5
-STEP_DIR = "llm_steps"              # saved prompts and answers, one pair per step
+STEP_DIR = active_session.STEP_DIR  # saved prompts and answers, one pair per step (llm_steps/ for session.py)
 SYSTEM = "You rate how well study questions fit topics. Answer with one JSON object only."
 
 

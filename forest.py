@@ -16,7 +16,7 @@ import json
 import os
 
 import judge
-from session import INITIAL_GROUPS, INITIAL_TOPICS, INITIAL_PROMPTS, SESSION, all_prompts
+from active_session import INITIAL_GROUPS, INITIAL_TOPICS, INITIAL_PROMPTS, SESSION, EXPORT, all_prompts
 
 STEP_K = {st["id"]: k for k, st in enumerate(SESSION, start=1)}       # question -> step at which it arrives
 ROOT = "ROOT"                                                          # the top of the tree view
@@ -203,7 +203,7 @@ def chronological(params, block=3):
     return history
 
 
-def export_sequence(history, params, path="export/ip_forest_sequence.json"):
+def export_sequence(history, params, path=EXPORT):
     """The forest after every step, as JSON for the prototype (Milestone 4)."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     seq = {"source": SOURCE, "params": params,
