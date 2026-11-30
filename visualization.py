@@ -223,7 +223,7 @@ def _ease(t):
     return t * t * (3 - 2 * t)                       # smooth start and stop
 
 
-def _draw_frame(ax, h, t, limits):
+def _draw_frame(ax, h, t, limits, fs=9):
     """Frame at time t in [0, 1] of the morph from h['before'] to h['after']."""
     ax.clear()
     before, after, n = h["before"], h["after"], h["step"]["id"]
@@ -250,11 +250,11 @@ def _draw_frame(ax, h, t, limits):
         box = dict(boxstyle="round,pad=0.3", fc="white", ec=COL["moved"] if is_new else "none",
                    ls="--" if is_new else "-", lw=1.2, alpha=A[c])
         text, lines = _label(topics[c]["label"])
-        ax.text(*P[c], text, ha="center", va="center", fontsize=9, zorder=4, bbox=box, linespacing=1.0,
+        ax.text(*P[c], text, ha="center", va="center", fontsize=fs, zorder=4, bbox=box, linespacing=1.0,
                 alpha=A[c], **FONT)
         if c in shown["topics"]:
             note, color = _size_note(len(_members(shown, c)))
-            ax.text(P[c][0], P[c][1] - 0.27 - 0.07 * (lines - 1), note, ha="center", va="center", fontsize=7.5, color=color,
+            ax.text(P[c][0], P[c][1] - 0.27 - 0.07 * (lines - 1), note, ha="center", va="center", fontsize=fs - 1.5, color=color,
                     alpha=A[c], **FONT)
     for p in after["assign"]:                        # prompts
         if p == n:                                   # the new prompt drops in from above
@@ -279,16 +279,28 @@ def _limits(history):
     return (min(xs) - 1.4, max(xs) + 1.4), (-0.7, max(ys) + 1.6)
 
 
-def _animate(steps, frames_hold=6, frames_move=18, interval=70, gif=None):
+def _frame_font_size(steps, limits, ax):
+    """One size for the topic labels of the whole animation (6.5-9 pt): as large as possible without overlapping
+    in the widest forest, since the axes keep the same limits in every frame."""
+    width_pt = ax.get_position().width * ax.figure.get_figwidth() * 72
+    pt_per_unit = width_pt / (limits[0][1] - limits[0][0])
+    longest = max(len(line) for h in steps for st in (h["before"], h["after"]) for t in st["topics"].values()
+                  for line in _label(t["label"])[0].split("\n"))
+    return float(np.clip(0.95 * X * pt_per_unit / (0.6 * longest), 6.5, 9))
+
+
+def _animate(steps, frames_move=18, hold=8, interval=70, gif=None):
+    """Morph the forest through `steps`: for each step, the tree before morphs into the tree after
+    (frames_move frames), then holds for `hold` frames; the after of a step is the before of the next."""
     limits = _limits(steps)
-    schedule = []                                    # (step, t) for every frame
+    schedule = [(steps[0], 0.0)] * hold              # (step, t) for every frame, starting with the first tree
     for h in steps:
-        schedule += [(h, 0.0)] * frames_hold
         schedule += [(h, i / (frames_move - 1)) for i in range(frames_move)]
-        schedule += [(h, 1.0)] * (frames_hold + 4)
+        schedule += [(h, 1.0)] * hold
     fig, ax = plt.subplots(figsize=(9, 5), dpi=80)
     legend(fig, y=0.0, moves=False)
-    anim = animation.FuncAnimation(fig, lambda i: _draw_frame(ax, *schedule[i], limits),
+    fs = _frame_font_size(steps, limits, ax)
+    anim = animation.FuncAnimation(fig, lambda i: _draw_frame(ax, *schedule[i], limits, fs),
                                    frames=len(schedule), interval=interval)
     if gif:
         anim.save(gif, writer=animation.PillowWriter(fps=int(1000 / interval)))
@@ -303,8 +315,8 @@ def animate_step(history, k, gif=None):
 
 
 def animate_session(history, gif=None):
-    """Animate the whole session, step after step."""
-    return _animate(history, frames_hold=3, frames_move=10, gif=gif)
+    """Animate the whole session in one player: the forest grows from the start to the last step."""
+    return _animate(history, frames_move=8, hold=4, interval=110, gif=gif)
 
 
 # ------------------------------------------------------------------ tables
