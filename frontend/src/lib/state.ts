@@ -362,7 +362,8 @@ function sessionReducer(s: SessionState, a: Action): SessionState {
 function uiReducer(u: UiState, a: Action): UiState {
   switch (a.type) {
     case 'hydrate':
-      return { ...u, highlight: [], view: CHAT, paneTreeId: null };
+      // A new world shows its chat; the guided tour stays open over it (a first visit in live mode loads first).
+      return { ...u, highlight: [], view: u.view.kind === 'tour' ? u.view : CHAT, paneTreeId: null };
     case 'conversationNew':
     case 'conversationOpen':
       // Opening a chat (from the chat list, the forest or a leaf) shows it.

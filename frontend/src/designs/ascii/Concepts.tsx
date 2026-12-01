@@ -4,15 +4,23 @@ import { G, K, useUi } from './ui';
 
 /* The design's interaction concepts, each with the principle behind it and a way to try it. */
 
-interface Concept {
+export interface Concept {
   name: string;
   principle: string;
   body: string;
   try: string;
   run: () => void;
+  /**
+   * The guided tour (Tour.tsx) highlights this element: a selector, the last match counts (the
+   * newest message). None, or not on screen: the step is centred.
+   */
+  target?: string;
+  /** The target lives in the pane: the tour opens it first. */
+  pane?: true;
 }
 
-function useConcepts(): Concept[] {
+/** The interaction concepts: the `?` sheet lists them all, the guided tour shows them one at a time. */
+export function useConcepts(): Concept[] {
   const { dispatch, messages, navigate } = useStore();
   const ui = useUi();
   const delegate = 'Write me a summary of backpropagation for my exam';
@@ -20,6 +28,7 @@ function useConcepts(): Concept[] {
   return [
     {
       name: 'thought linter',
+      target: '.a-composer',
       principle: 'explainable feedforward',
       body: 'arbor reads your prompt as you type, the way a spellchecker reads spelling. the words that hand the thinking away get a wavy underline (dashed: together, solid: yours), and the reason sits right below. you see why before you send.',
       try: 'type a delegating prompt',
@@ -27,6 +36,7 @@ function useConcepts(): Concept[] {
     },
     {
       name: 'modeline',
+      target: '.a-modeline',
       principle: 'ambient awareness · calm technology',
       body: 'like vim’s -- insert --, the bar at the bottom always says who is thinking right now, and which keys work in this moment. it sits in the periphery and never asks for attention. even the caret takes the colour of the mode.',
       try: 'start typing, watch the bottom left',
@@ -44,6 +54,8 @@ function useConcepts(): Concept[] {
     },
     {
       name: 'two views, one tree',
+      target: '.a-tree-head',
+      pane: true,
       principle: 'multiple views · object constancy',
       body: 'the same knowledge as a growing plant or as a `tree` outline that is faster to scan and read aloud. switch, and every leaf glides to its place in the other view, so you never lose it.',
       try: 'switch the view',
@@ -51,6 +63,8 @@ function useConcepts(): Concept[] {
     },
     {
       name: 'forgetting scrubber',
+      target: '.a-scrub',
+      pane: true,
       principle: 'feedforward of consequences',
       body: 'drag time forward to see what would fade if you stopped reviewing. letters drop out of labels and forgotten leaves fall to the ground. what you delegated falls first, what you reasoned through stays. an illustrative model, not a measurement.',
       try: 'jump two weeks ahead',
@@ -58,6 +72,8 @@ function useConcepts(): Concept[] {
     },
     {
       name: 'semantic zoom',
+      target: '.a-legend .a-btn',
+      pane: true,
       principle: 'overview first, zoom and filter, details on demand',
       body: 'pinch out and the tree becomes one of many. every chat shrinks to a crown of glyphs, fallen leaves show what is fading. hover a tree and labelled roots run to the chats it shares ideas with. zoom into one for the full tree and what to revisit.',
       try: 'open the forest',
@@ -65,6 +81,7 @@ function useConcepts(): Concept[] {
     },
     {
       name: 'drawn links',
+      target: '.a-msg.is-ai',
       principle: 'brushing & linking',
       body: 'hover a message and a line is drawn from it to the leaves it grew. hover a leaf and the line finds its message, pointing up or down if it is scrolled away.',
       try: 'hover any message',
@@ -72,6 +89,7 @@ function useConcepts(): Concept[] {
     },
     {
       name: 'relabel in place',
+      target: '.a-who-btn',
       principle: 'user control · error recovery',
       body: 'click the glyph next to one of your messages: the evidence is underlined in your own words, with the confidence. not right? relabel it and the tree regrows.',
       try: 'open the last label',
@@ -83,6 +101,7 @@ function useConcepts(): Concept[] {
     },
     {
       name: 'command line',
+      target: '.a-prompt',
       principle: 'flexibility & efficiency · recognition over recall',
       body: 'everything is reachable from the keyboard. type / and every command is listed with what it does. tab cycles demo prompts. nothing has to be remembered.',
       try: 'type /',
@@ -90,6 +109,8 @@ function useConcepts(): Concept[] {
     },
     {
       name: 'squirrel',
+      target: '.a-sq-btn',
+      pane: true,
       principle: 'ambient presence, non-judgmental tone',
       body: 'a small companion holds an acorn in the glyph language and says what the last prompt meant. on its own it moves only when something changes, never on a loop, and it never looks sad when you delegate. hover it and it notices you; poke it and it tosses its acorn and tells you something useful: which leaf is least yours, what would fade, where the forest is.',
       try: 'see it cheer: share your own take',
@@ -97,6 +118,7 @@ function useConcepts(): Concept[] {
     },
     {
       name: 'chats ↔ trees ↔ leaves',
+      target: '.a-grew',
       principle: 'two-way links · information scent',
       body: 'every chat is kept. c lists them by day, each with the crowns of the trees it grew. a chat names its trees at the top; a tree in the forest lists the chats it was grown in; a leaf lists every message that touched it. pick one and you land in that chat, on that message.',
       try: 'open your chats',
@@ -113,7 +135,7 @@ function useConcepts(): Concept[] {
 }
 
 export function Concepts() {
-  const { state, dispatch, finishOnboarding, track } = useStore();
+  const { state, dispatch, finishOnboarding, startTour, track } = useStore();
   const { sheet, setSheet } = useUi();
   const concepts = useConcepts();
   const first = useRef<HTMLButtonElement>(null);
@@ -145,28 +167,15 @@ export function Concepts() {
     return (
       <div className="a-sheet-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
         <div className="a-intro" role="dialog" aria-modal="true" aria-labelledby="a-intro-title">
-          <p className="a-dim">arbor · a browser extension for llm chats</p>
-          <h2 id="a-intro-title">who’s doing the thinking?</h2>
-          <ul className="a-intro-modes">
-            <li>
-              <G mode="own" /> <b>your thinking</b> <span className="a-dim">you reasoned it through</span>
-            </li>
-            <li>
-              <G mode="together" /> <b>together</b> <span className="a-dim">you explored it with the ai</span>
-            </li>
-            <li>
-              <G mode="ai" /> <b>delegated</b> <span className="a-dim">the ai did the thinking. fine, just visible</span>
-            </li>
-          </ul>
-          <p>
-            arbor reads each prompt as you type and grows every concept into a leaf on this chat’s tree. filled leaves are
-            yours. zoom out and all your chats form a forest.
-          </p>
+          <Welcome titleId="a-intro-title" />
           <p className="a-intro-acts">
             <button ref={first} className="a-btn" onClick={close}>
               start
             </button>
             <K>↵</K>
+            <button className="a-btn" onClick={() => startTour('click')}>
+              take the tour
+            </button>
             <button
               className="a-btn"
               onClick={() => {
@@ -174,7 +183,7 @@ export function Concepts() {
                 setSheet('concepts');
               }}
             >
-              how it works: 11 concepts
+              all {concepts.length} concepts
             </button>
             <K>?</K>
           </p>
@@ -222,5 +231,30 @@ export function Concepts() {
         </p>
       </div>
     </div>
+  );
+}
+
+/** What arbor is about, in one card: the one-page intro and the tour's first step. */
+export function Welcome({ titleId }: { titleId: string }) {
+  return (
+    <>
+      <p className="a-dim">arbor · a browser extension for llm chats</p>
+      <h2 id={titleId}>who’s doing the thinking?</h2>
+      <ul className="a-intro-modes">
+        <li>
+          <G mode="own" /> <b>your thinking</b> <span className="a-dim">you reasoned it through</span>
+        </li>
+        <li>
+          <G mode="together" /> <b>together</b> <span className="a-dim">you explored it with the ai</span>
+        </li>
+        <li>
+          <G mode="ai" /> <b>delegated</b> <span className="a-dim">the ai did the thinking. fine, just visible</span>
+        </li>
+      </ul>
+      <p>
+        arbor reads each prompt as you type and grows every concept into a leaf on this chat’s tree. filled leaves are yours.
+        zoom out and all your chats form a forest.
+      </p>
+    </>
   );
 }

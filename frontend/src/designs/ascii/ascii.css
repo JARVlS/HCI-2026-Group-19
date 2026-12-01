@@ -1585,6 +1585,114 @@ body {
   margin-left: 2ch;
 }
 
+/* Guided tour (M11 U1): the page dimmed except a frame around what the step is about, the card beside it.
+ * The layer takes every click, so nothing under it reacts while the tour is open. */
+.a-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+}
+.a-tour-dim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  animation: a-fade 0.2s;
+}
+.a-tour-hole {
+  position: absolute;
+  border: 1px solid var(--text);
+  box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--bg) 72%, transparent);
+  pointer-events: none;
+  transition:
+    left 0.3s var(--ease),
+    top 0.3s var(--ease),
+    width 0.3s var(--ease),
+    height 0.3s var(--ease);
+}
+.a-tour-card {
+  position: absolute;
+  width: min(calc(100vw - 24px), 56ch);
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 12px 3ch 14px;
+  border: 1px solid var(--text);
+  background: var(--surface);
+  box-shadow: 6px 6px 0 var(--rule);
+  animation: a-rise 0.25s var(--ease);
+  transition:
+    left 0.3s var(--ease),
+    top 0.3s var(--ease);
+}
+.a-tour-card.is-welcome {
+  width: min(calc(100vw - 24px), 66ch);
+}
+.a-tour-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1.5ch;
+  margin: 0 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--rule);
+}
+.a-tour-dots {
+  color: var(--text-3);
+  letter-spacing: 0.2ch;
+}
+.a-tour-dots .on {
+  color: var(--you);
+}
+.a-tour-n {
+  color: var(--text-2);
+}
+.a-tour-skip {
+  margin-left: auto;
+}
+.a-tour-card h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 700;
+}
+.a-tour-card.is-welcome h2 {
+  margin: 4px 0 12px;
+  font-size: 20px;
+  line-height: 28px;
+}
+.a-tour-card.is-welcome p + p {
+  margin-top: 10px;
+}
+.a-tour-principle {
+  margin: 0 0 8px;
+}
+.a-tour-body {
+  margin: 0 0 8px;
+}
+.a-tour-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1ch;
+  margin: 14px 0 0;
+}
+.a-tour-acts .a-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.a-tour-next {
+  color: var(--you);
+  font-weight: 700;
+}
+.a-tour-keys {
+  margin-left: auto;
+}
+@media (max-width: 600px) {
+  .a-tour-keys {
+    display: none;
+  }
+}
+
 /* Toast */
 .a-toast {
   position: fixed;

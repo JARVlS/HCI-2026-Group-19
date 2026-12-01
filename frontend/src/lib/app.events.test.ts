@@ -178,3 +178,42 @@ describe('usage log, demo mode', () => {
     expect(storage.getItem(EVENTS_KEY)).toBeNull();
   });
 });
+
+describe('usage log: the guided tour (M11 U1)', () => {
+  it('logs each step with how it was reached, a skip with its step and time, and the end', async () => {
+    const server = fakeServer();
+    const a = app('?provider=arbor');
+    a.start();
+    await settle();
+    expect(a.state().ui.view).toEqual({ kind: 'tour', step: 0 });
+    vi.advanceTimersByTime(3000);
+    a.tourTo(1, 13, 'thought linter', 'next');
+    a.tourTo(0, 13, 'welcome', 'key');
+    a.endTour('try', 0, 13, 'welcome');
+    a.startTour('command');
+    vi.advanceTimersByTime(2000);
+    a.endTour('skip', 1, 13, 'thought linter');
+    await settle();
+    const tour = server.events.filter((e) => e.type.startsWith('tour_'));
+    expect(tour.map((e) => e.type)).toEqual(['tour_step', 'tour_step', 'tour_step', 'tour_skip']);
+    expect(tour[0].payload).toMatchObject({ step: 2, of: 13, name: 'thought linter', how: 'next' });
+    expect(tour[1].payload).toMatchObject({ step: 1, of: 13, name: 'welcome', how: 'key' });
+    expect(tour[2].payload).toMatchObject({ step: 1, of: 13, name: 'welcome', how: 'try' });
+    expect(tour[3].payload).toMatchObject({ step: 2, of: 13, name: 'thought linter', ms: 2000 });
+    expect(server.events.some((e) => e.type === 'nav' && e.payload.to === 'tour' && e.payload.via === 'command')).toBe(true);
+  });
+
+  it('tour_done carries the time since the tour began', async () => {
+    const server = fakeServer();
+    const a = app('?provider=arbor');
+    a.start();
+    await settle();
+    vi.advanceTimersByTime(5000);
+    a.endTour('done', 12, 13, 'radial navigation');
+    await settle();
+    const done = server.events.find((e) => e.type === 'tour_done');
+    expect(done?.payload.of).toBe(13);
+    expect(done?.payload.ms).toBeGreaterThanOrEqual(5000);
+  });
+});
+

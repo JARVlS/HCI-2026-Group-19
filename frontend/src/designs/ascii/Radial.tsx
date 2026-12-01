@@ -149,7 +149,7 @@ export function Radial() {
     [go, track, from, restOn],
   );
 
-  const shown = useAltGesture({ effect, ringSize: () => ring.length, enabled: state.settings.design === 'ascii' });
+  const shown = useAltGesture({ effect, ringSize: () => ring.length, enabled: state.settings.design === 'ascii' && state.ui.view.kind !== 'tour' });
   if (!shown) return null;
 
   const { center, wedge, sub } = shown;

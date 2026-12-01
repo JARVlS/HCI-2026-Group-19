@@ -12,6 +12,7 @@ import { ModelSheet } from './Model';
 import { Modeline } from './Modeline';
 import { Pane } from './Pane';
 import { Radial } from './Radial';
+import { Tour } from './Tour';
 import { Transcript } from './Transcript';
 import { G, UiProvider, typing, useUi } from './ui';
 import './ascii.css';
@@ -82,6 +83,7 @@ function Shell() {
       <Modeline />
       <Links />
       <Concepts />
+      <Tour />
       <ModelSheet />
       <ChatList />
       <LeafRefs />

@@ -468,7 +468,7 @@ const NUDGE_DESC: Record<NudgeLevel, string> = {
 };
 
 function Settings({ open, setOpen }: { open: boolean; setOpen: (o: boolean) => void }) {
-  const { state, dispatch, toast, mode, sync } = useStore();
+  const { state, dispatch, toast, mode, sync, startTour } = useStore();
   const { setSheet, setDays } = useUi();
   const { account, open: openAccount, logOut } = useAccount();
   const ref = useRef<HTMLDivElement>(null);
@@ -595,6 +595,9 @@ function Settings({ open, setOpen }: { open: boolean; setOpen: (o: boolean) => v
             </button>
             <button className="a-btn" onClick={() => (dispatch({ type: 'onboarding', open: true }), close())}>
               intro
+            </button>
+            <button className="a-btn" onClick={() => (close(), startTour('click'))}>
+              tour
             </button>
           </p>
           {mode === 'demo' && (

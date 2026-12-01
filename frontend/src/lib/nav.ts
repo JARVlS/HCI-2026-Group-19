@@ -15,7 +15,9 @@ export type View =
   | { kind: 'chats' }
   | { kind: 'forest'; treeId?: Id }
   | { kind: 'concepts' }
-  | { kind: 'settings'; section?: 'model' };
+  | { kind: 'settings'; section?: 'model' }
+  /** The guided tour (M11 U1), at step `step` (0-based; the hash counts from 1). */
+  | { kind: 'tour'; step: number };
 
 export type ViewKind = View['kind'];
 
@@ -24,7 +26,7 @@ export type NavVia = 'key' | 'command' | 'click' | 'radial' | 'radial_flick' | '
 
 export const CHAT: View = { kind: 'chat' };
 
-/** The hash of a view: `#/chat/<id>[/<msg>]`, `#/chats`, `#/forest[/<tree>]`, `#/concepts`, `#/settings[/model]`. */
+/** The hash of a view: `#/chat/<id>[/<msg>]`, `#/chats`, `#/forest[/<tree>]`, `#/concepts`, `#/settings[/model]`, `#/tour/<n>`. */
 export function formatHash(v: View): string {
   const seg = (s: string) => encodeURIComponent(s);
   switch (v.kind) {
@@ -34,6 +36,8 @@ export function formatHash(v: View): string {
       return v.treeId ? `#/forest/${seg(v.treeId)}` : '#/forest';
     case 'settings':
       return v.section ? `#/settings/${v.section}` : '#/settings';
+    case 'tour':
+      return `#/tour/${v.step + 1}`;
     default:
       return `#/${v.kind}`;
   }
@@ -63,6 +67,10 @@ export function parseHash(hash: string): View | null {
     case 'settings':
       if (parts.length > 1 || (a && a !== 'model')) return null;
       return a ? { kind: 'settings', section: 'model' } : { kind: 'settings' };
+    case 'tour': {
+      if (parts.length > 1 || (a && !/^[1-9]\d{0,2}$/.test(a))) return null;
+      return { kind: 'tour', step: a ? Number(a) - 1 : 0 };
+    }
     default:
       return null;
   }

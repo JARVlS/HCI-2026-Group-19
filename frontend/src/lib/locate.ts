@@ -9,6 +9,7 @@ import type { Located } from './events';
 /** The parts of the page, most specific first (overlays before what lies under them). */
 export const REGIONS: readonly (readonly [string, string])[] = [
   ['radial', '.a-radial'],
+  ['tour', '.a-tour'],
   ['welcome', '.w-root'],
   ['intro', '.a-intro'],
   ['sheet', '.a-sheet-back'],
