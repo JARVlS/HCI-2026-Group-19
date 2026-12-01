@@ -1374,8 +1374,8 @@ newcomer should meet one idea at a time, at the place in the interface where it 
 - [x] Classic design: unchanged (§8).
 - [x] Small fix on the way: the intro's button still says "11 concepts" (there are 12); take the
       count from the list.
-*Study note:* the tour is the participants' first impression. It must be identical in both A/B
-groups, or deliberately part of the IV. Decide before the study design goes to the TA (Dec 4/8).
+*Study note:* the tour is the participants' first impression. **Decided (Leon, 1 Dec 2026): both A/B
+groups get the same tour; it is not part of the IV.**
 *Accept:* a fresh browser sees the tour, not the whole list; each visual concept highlights its
 element with the card beside it; `esc` ends it, a reload after step 4 resumes at step 4, `?`
 still shows all twelve, `/intro` replays it; nothing in the tour moves the prompt (ADR-14).
