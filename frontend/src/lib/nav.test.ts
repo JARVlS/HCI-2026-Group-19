@@ -17,17 +17,21 @@ describe('nav: hashes', () => {
     { kind: 'concepts' },
     { kind: 'settings' },
     { kind: 'settings', section: 'model' },
+    { kind: 'tour', step: 0 },
+    { kind: 'tour', step: 11 },
   ];
   it.each(views.map((v) => [formatHash(v), v] as const))('%s round-trips', (hash, v) => {
     expect(parseHash(hash)).toEqual(v);
   });
 
   it('anything else is no view', () => {
-    for (const h of ['', '#', '#top', '#/', '#/nope', '#/chats/x', '#/settings/x', '#/forest/a/b', '#/chat/a/b/c', '#/chat/%E0%A4%A']) expect(parseHash(h), h).toBeNull();
+    for (const h of ['', '#', '#top', '#/', '#/nope', '#/chats/x', '#/settings/x', '#/forest/a/b', '#/chat/a/b/c', '#/chat/%E0%A4%A', '#/tour/0', '#/tour/x', '#/tour/1/2', '#/tour/-1']) expect(parseHash(h), h).toBeNull();
   });
 
-  it('a trailing slash is fine', () => {
+  it('a trailing slash is fine; the tour counts from 1 in the hash, from 0 in the view', () => {
     expect(parseHash('#/forest/')).toEqual({ kind: 'forest' });
+    expect(parseHash('#/tour')).toEqual({ kind: 'tour', step: 0 });
+    expect(parseHash('#/tour/4')).toEqual({ kind: 'tour', step: 3 });
   });
 
   it('the first view: the hash, else the old ?view=forest&tree=, else the chat', () => {
@@ -103,10 +107,11 @@ function fakeWindow(hash = '', state: unknown = null) {
 }
 
 let ids = 0;
-function demo(hash = '', state: unknown = null) {
+/** The demo after its first visit (`intro=0`: no tour), unless `params` say otherwise. */
+function demo(hash = '', state: unknown = null, params = '?demo=1&intro=0', storage = memoryStorage()) {
   const a = createApp({
-    params: new URLSearchParams('?demo=1'),
-    storage: memoryStorage(),
+    params: new URLSearchParams(params),
+    storage,
     backend: remoteBackend(testSession()),
     provider: biologyProvider(),
     page: null,
@@ -239,3 +244,57 @@ describe('navigate and the history', () => {
     expect(win.entries).toHaveLength(3);
   });
 });
+
+describe('the guided tour (M11 U1)', () => {
+  it('a first visit starts on step 1; each step is an entry, back steps back; done leaves it and marks it seen', async () => {
+    const { ONBOARD_KEY } = await import('./app');
+    const { TOUR_KEY } = await import('./tour');
+    const storage = memoryStorage();
+    const { a, win, view } = demo('', null, '?demo=1', storage);
+    expect(view()).toEqual({ kind: 'tour', step: 0 });
+    expect(win.location.hash).toBe('#/tour/1');
+    a.tourTo(1, 13, 'thought linter', 'next');
+    a.tourTo(2, 13, 'modeline', 'key');
+    expect(win.entries.map((e) => e.hash)).toEqual(['#/tour/1', '#/tour/2', '#/tour/3']);
+    expect(storage.getItem(TOUR_KEY)).toBe('2');
+    win.go(-1);
+    expect(view()).toEqual({ kind: 'tour', step: 1 });
+    a.endTour('done', 12, 13, 'radial navigation');
+    expect(view()).toEqual({ kind: 'chat' });
+    expect(storage.getItem(ONBOARD_KEY)).toBe('1');
+    expect(storage.getItem(TOUR_KEY)).toBeNull();
+    // The next visit starts on the chat.
+    expect(demo('', null, '?demo=1', storage).view()).toEqual({ kind: 'chat' });
+  });
+
+  it('a reload mid-tour resumes at that step; "try →" pauses it at the step after; skip marks it seen', async () => {
+    const { ONBOARD_KEY } = await import('./app');
+    const { TOUR_KEY } = await import('./tour');
+    const storage = memoryStorage();
+    const first = demo('', null, '?demo=1', storage);
+    first.a.tourTo(4, 13, 'forgetting scrubber', 'next');
+    first.unbind();
+    const reload = demo('', null, '?demo=1', storage);
+    expect(reload.view()).toEqual({ kind: 'tour', step: 4 });
+    reload.a.endTour('try', 4, 13, 'forgetting scrubber');
+    expect(reload.view()).toEqual({ kind: 'chat' });
+    expect(storage.getItem(TOUR_KEY)).toBe('5');
+    expect(storage.getItem(ONBOARD_KEY)).toBeNull();
+    reload.unbind();
+    const again = demo('', null, '?demo=1', storage);
+    expect(again.view()).toEqual({ kind: 'tour', step: 5 });
+    again.a.endTour('skip', 5, 13, 'semantic zoom');
+    expect(storage.getItem(ONBOARD_KEY)).toBe('1');
+    expect(storage.getItem(TOUR_KEY)).toBeNull();
+  });
+
+  it('a familiar user starts it again from the navigation; the one-page intro closes for it', () => {
+    const { a, view } = demo();
+    expect(view()).toEqual({ kind: 'chat' });
+    a.dispatch({ type: 'onboarding', open: true });
+    a.startTour('click');
+    expect(view()).toEqual({ kind: 'tour', step: 0 });
+    expect(a.store.getState().ui.onboarding).toBe(false);
+  });
+});
+

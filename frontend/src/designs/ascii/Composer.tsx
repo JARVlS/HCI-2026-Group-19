@@ -356,7 +356,7 @@ const PROVIDER_TOAST: Record<ProviderChoice, string> = {
 };
 
 function useCommands(): Cmd[] {
-  const { state, dispatch, send, stop, retry, busy, toast, messages, mode, newChat, renameChat, sync, filter, navigate } = useStore();
+  const { state, dispatch, send, stop, retry, busy, toast, messages, mode, newChat, renameChat, sync, filter, navigate, startTour } = useStore();
   const ui = useUi();
   const account = useAccount();
   return useMemo(() => {
@@ -477,7 +477,8 @@ function useCommands(): Cmd[] {
           ]
         : []),
       { name: 'concepts', desc: 'the interaction ideas in this design', run: () => ui.setSheet('concepts', 'command') },
-      { name: 'intro', desc: 'replay the introduction', run: () => dispatch({ type: 'onboarding', open: true }) },
+      { name: 'intro', desc: 'what arbor is about, on one page', run: () => dispatch({ type: 'onboarding', open: true }) },
+      { name: 'tour', desc: 'the guided tour, one idea at a time', run: () => startTour('command') },
     ] satisfies Cmd[];
-  }, [state.settings, state.session.turn.status, messages, busy, dispatch, send, stop, retry, toast, ui, mode, newChat, renameChat, account, sync.pending, filter]);
+  }, [state.settings, state.session.turn.status, messages, busy, dispatch, send, stop, retry, toast, ui, mode, newChat, renameChat, account, sync.pending, filter, startTour]);
 }

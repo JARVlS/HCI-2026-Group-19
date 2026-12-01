@@ -360,12 +360,28 @@ describe('switching the provider switches the world', () => {
   });
 });
 
-describe('first visit (M8)', () => {
-  it('the intro opens by itself in the demo, not in live mode (live starts on the open chat)', async () => {
+describe('first visit (M8, M11 U1)', () => {
+  it('a first visit starts on the guided tour, demo and live; the one-page intro only on request', async () => {
     const { initialState, ONBOARD_KEY } = await import('./app');
-    expect(initialState(new URLSearchParams(), memoryStorage(), 'scripted').ui.onboarding).toBe(true);
-    expect(initialState(new URLSearchParams(), memoryStorage(), 'arbor').ui.onboarding).toBe(false);
-    expect(initialState(new URLSearchParams('intro=1'), memoryStorage(), 'arbor').ui.onboarding).toBe(true);
-    expect(initialState(new URLSearchParams(), memoryStorage({ [ONBOARD_KEY]: '1' }), 'scripted').ui.onboarding).toBe(false);
+    const first = (q = '', storage = memoryStorage(), provider = 'scripted', hash = '') => initialState(new URLSearchParams(q), storage, provider, hash).ui;
+    expect(first().view).toEqual({ kind: 'tour', step: 0 });
+    expect(first().onboarding).toBe(false);
+    expect(first('', memoryStorage(), 'arbor').view).toEqual({ kind: 'tour', step: 0 });
+    // Seen before, `?intro=0`, or a hash that names another view: no tour.
+    expect(first('', memoryStorage({ [ONBOARD_KEY]: '1' })).view).toEqual({ kind: 'chat' });
+    expect(first('intro=0').view).toEqual({ kind: 'chat' });
+    expect(first('', memoryStorage(), 'scripted', '#/forest').view).toEqual({ kind: 'forest' });
+    // `?intro=1`: the one-page intro instead.
+    expect(first('intro=1', memoryStorage(), 'arbor')).toMatchObject({ view: { kind: 'chat' }, onboarding: true });
+    // The classic design keeps its own intro stepper (demo only).
+    expect(first('design=classic')).toMatchObject({ view: { kind: 'chat' }, onboarding: true });
+    expect(first('design=classic', memoryStorage(), 'arbor').onboarding).toBe(false);
+  });
+
+  it('a tour left mid-way resumes at that step; junk resumes at the start', async () => {
+    const { initialState } = await import('./app');
+    const { TOUR_KEY } = await import('./tour');
+    expect(initialState(new URLSearchParams(), memoryStorage({ [TOUR_KEY]: '4' }), 'scripted').ui.view).toEqual({ kind: 'tour', step: 4 });
+    expect(initialState(new URLSearchParams(), memoryStorage({ [TOUR_KEY]: 'x' }), 'scripted').ui.view).toEqual({ kind: 'tour', step: 0 });
   });
 });

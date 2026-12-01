@@ -1352,36 +1352,51 @@ groups except for the IV (ADR-9). After the freeze (Dec 5) only fixes, until the
 *Why:* the `?` sheet lists all twelve interaction concepts on one page. As a first impression
 that overwhelms most people; the intro today is one card that links to that whole list. A
 newcomer should meet one idea at a time, at the place in the interface where it lives.
-- [ ] **One source:** the tour's steps come from the same list as the `?` sheet
+- [x] **One source:** the tour's steps come from the same list as the `?` sheet
       (`useConcepts()` in `designs/ascii/Concepts.tsx`), each step with an optional *target*: the
       element it is about. No second copy of the texts.
-- [ ] **Tour, not a wall:** a small card shows one concept (name, one or two sentences, its
+- [x] **Tour, not a wall:** a small card shows one concept (name, one or two sentences, its
       *try →* action), with `next` / `back` / `skip tour`, a progress mark (`3 / 12`) and keys
       (`→`/`↵` next, `←` back, `esc` skip).
-- [ ] **Spotlight:** when a step is about something visible (the score line above the prompt,
+- [x] **Spotlight:** when a step is about something visible (the score line above the prompt,
       the modeline, the tree pane, the scrubber, the forest button, the squirrel, a message's
       glyph), that element is highlighted (the rest of the page dimmed, a frame around it) and the
       card sits next to it, never over it. A step without a target is centred. If the target is
       not on screen (pane closed, narrow window), the step opens what it needs or falls back to
       centred.
-- [ ] **When:** first visit only (demo and live; `arbor.onboarded.v1` as today), and again from
+- [x] **When:** first visit only (demo and live; `arbor.onboarded.v1` as today), and again from
       `/intro` or the intro button. Skipping or finishing marks it done; leaving mid-tour resumes at
       that step on the next visit (`arbor.tour.v1`). `?` and `/concepts` still open the whole list.
-- [ ] **A view:** `#/tour[/<step>]` (ADR-13), so back/forward step through it and nothing else
+- [x] **A view:** `#/tour[/<step>]` (ADR-13), so back/forward step through it and nothing else
       opens on top of it; the radial menu stays off during the tour.
-- [ ] **Usage log:** `tour_step` (step, how: next/back/key/try), `tour_skip` (at which step),
+- [x] **Usage log:** `tour_step` (step, how: next/back/key/try), `tour_skip` (at which step),
       `tour_done` (ms). Tells us where people drop out.
-- [ ] Classic design: unchanged (§8).
-- [ ] Small fix on the way: the intro's button still says "11 concepts" (there are 12); take the
+- [x] Classic design: unchanged (§8).
+- [x] Small fix on the way: the intro's button still says "11 concepts" (there are 12); take the
       count from the list.
-*Study note:* the tour is the participants' first impression. It must be identical in both A/B
-groups, or deliberately part of the IV. Decide before the study design goes to the TA (Dec 4/8).
+*Study note:* the tour is the participants' first impression. **Decided (Leon, 1 Dec 2026): both A/B
+groups get the same tour; it is not part of the IV.**
 *Accept:* a fresh browser sees the tour, not the whole list; each visual concept highlights its
 element with the card beside it; `esc` ends it, a reload after step 4 resumes at step 4, `?`
 still shows all twelve, `/intro` replays it; nothing in the tour moves the prompt (ADR-14).
 *Test:* unit tests for the step model (order from the one list, resume, skip, done, a missing
 target falls back to centred) and its events; screenshots of each spotlight step at desktop and
 phone width, light and dark.
+*Built (1 Dec 2026, todo #5):* `#/tour/<n>` is a view (`lib/nav.ts`); `lib/tour.ts` holds the step
+model (resume, clamp) and `placeCard` (below → above → right → left of the target, else centred);
+`designs/ascii/Tour.tsx` draws the spotlight and the card, the steps are a welcome card (the old
+intro's *who's doing the thinking?*) plus the twelve concepts of `useConcepts()`, each with a
+`target` selector and `pane` when it lives in the pane. A step closes the pane on a narrow window
+(≤ 900 px, where it covers the chat) and centres itself when its element is covered. **Amended:**
+`/intro` and the intro button open the **one-page intro** (for people who know arbor; it links to
+the tour), and `/tour`, settings → *tour* or *take the tour* replay the tour (Leon, todo #5: "the
+one-page view can still appear when an already familiar user opens the overview"). The tour now
+also opens on a first visit in **live** mode (before: the intro opened only in the demo); `hydrate`
+keeps it open while the user's chats load. `try →` pauses the tour (resumes at the next step on the
+next visit) and logs `tour_step` with `how: 'try'`. Tests: `tour.test.ts`, the tour cases in
+`nav.test.ts`, `app.test.ts`, `app.events.test.ts`; screenshots of every step at 1400×900 light and
+dark and at 390×844. Open: the study note above (same tour in both A/B groups?), and the tour picks
+up concept #13 when M12 adds it.
 
 ### M12 Course materials and the instant overview (BE + FE, shaped in a brainstorm first) ⇢ M2, M2b, ADR-17; feeds M4 (seed), M5 (priors)
 *Why (Leon, 24 Nov 2026):* the tutor has to assume what the lecture covered and how far the

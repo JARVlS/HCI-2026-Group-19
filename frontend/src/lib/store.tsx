@@ -11,7 +11,7 @@ import type { UsageEvent } from './events';
 import { bindHistory } from './history';
 import { LiveFilter } from './liveFilter';
 import type { NavVia, View } from './nav';
-import type { NavOptions } from './app';
+import type { App, NavOptions } from './app';
 import { conversationsOfTree, treeOfConcept, treesOfConversation } from './links';
 import { remoteBackend } from './live';
 import { crossRoots, projectForest, type CrossRoots } from './project';
@@ -145,6 +145,10 @@ interface Ctx {
   retryLoad: () => void;
   toast: (text: string) => void;
   finishOnboarding: () => void;
+  /** The guided tour (M11 U1): start or resume it, move to a step, leave it (`lib/app.ts`). */
+  startTour: App['startTour'];
+  tourTo: App['tourTo'];
+  endTour: App['endTour'];
   /** Settings → model (provider `own`): the keys on this device, test connection, model lists. */
   own: OwnControls;
   /** Usage log (`events.ts`): an event only the design knows. A no-op in the demo; never throws. */
@@ -311,6 +315,9 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
       retryLoad: app.retryLoad,
       toast: app.toast,
       finishOnboarding: app.finishOnboarding,
+      startTour: app.startTour,
+      tourTo: app.tourTo,
+      endTour: app.endTour,
       own,
       track: app.track,
     }),

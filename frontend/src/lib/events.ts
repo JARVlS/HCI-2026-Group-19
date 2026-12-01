@@ -5,6 +5,7 @@ import type { DraftGauge } from './draftScore';
 import type { Id, Message } from './domain';
 import { liveAttempts, treeOfConcept } from './links';
 import { sheetOf, type NavVia, type ViewKind } from './nav';
+import type { TourHow } from './tour';
 import { pct } from './modes';
 import { treeLeaves } from './project';
 import { isScore } from './scores';
@@ -140,6 +141,12 @@ export type UsageEvent =
   | Ev<'forest_filter', { query: string; filter: string; grove: string | null }>
   /** A "try →" button in the interaction concepts sheet. */
   | Ev<'concept_try', { name: string }>
+  /** The guided tour (M11 U1) showed step `step` of `of` (1-based); `try`: that step's "try →" was pressed, which pauses the tour. */
+  | Ev<'tour_step', { step: number; of: number; name: string; how: TourHow }>
+  /** The tour was skipped at step `step`; `ms` since it started. */
+  | Ev<'tour_skip', { step: number; of: number; name: string; ms: number | null }>
+  /** The tour was finished: all `of` steps, `ms` since it started. */
+  | Ev<'tour_done', { of: number; ms: number | null }>
   /** Test connection of the own model: per role `ok`, `skipped` or the failure's code. */
   | Ev<'model_test', { chat: string; analysis: string; scores: string }>
   /* The page (`pageEvents.ts`), and the log itself (`telemetry.ts`). */

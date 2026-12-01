@@ -17,6 +17,7 @@ import { SESSION_KEY } from './session';
 import { isBusy, reducer, type Action, type DomainState, type State } from './state';
 import { SyncQueue, watchPage, type KeyValue } from './sync';
 import { EventLog, fingerprint } from './telemetry';
+import { resumeStep, TOUR_KEY, type TourHow } from './tour';
 import { isQuizAnswer, retryTurn, revealTurn, sendTurn, type TurnDeps } from './turn';
 import type { Classification, ProviderChoice, Settings } from './types';
 
@@ -51,6 +52,14 @@ export function save(storage: KeyValue | null, key: string, value: string) {
     storage?.setItem(key, value);
   } catch {
     /* storage unavailable: the setting stays in memory */
+  }
+}
+
+function forget(storage: KeyValue | null, key: string) {
+  try {
+    storage?.removeItem(key);
+  } catch {
+    /* storage unavailable */
   }
 }
 
@@ -93,6 +102,12 @@ export function initialState(p: URLSearchParams, storage: KeyValue | null, build
   if (p.get('mascot') === '1') settings.mascot = true;
   const design = p.get('design');
   if (design === 'ascii' || design === 'classic') settings.design = design;
+  // A first visit (demo or live) starts on the guided tour (M11 U1), where it was left if it was
+  // left mid-way; `?intro=0` skips it, `?intro=1` shows the one-page intro instead, a hash that names
+  // another view goes there. The classic design keeps its own intro stepper (demo only, as before).
+  const fresh = p.get('intro') !== '0' && stored(storage, ONBOARD_KEY) !== '1';
+  const first = initialView(hash, p);
+  const tour = settings.design === 'ascii' && fresh && p.get('intro') !== '1' && first.kind === 'chat';
   // Live mode starts empty and loads (`Live.boot`); the demo has its world at once.
   const world = provider === 'scripted' ? demoWorld(p.get('empty') === '1') : { domain: EMPTY, activeConversationId: '', demoPrompts: [] };
   return {
@@ -108,14 +123,13 @@ export function initialState(p: URLSearchParams, storage: KeyValue | null, build
     ui: {
       panelOpen: p.get('panel') !== '0',
       // A chat named in the hash is opened by `history.ts` once the chats are there.
-      view: initialView(hash, p).kind === 'chat' ? CHAT : initialView(hash, p),
+      view: tour ? { kind: 'tour', step: resumeStep(stored(storage, TOUR_KEY)) } : first.kind === 'chat' ? CHAT : first,
       draft: { text: '', nonce: 0 },
       highlight: [],
       composer: { lens: null, nudge: false },
       flash: null,
-      // The intro opens by itself only in the demo. Live mode starts on an open, empty chat (M8);
-      // the empty chat links to the intro, and `?intro=1` still forces it.
-      onboarding: p.get('intro') === '1' || (provider === 'scripted' && p.get('intro') !== '0' && stored(storage, ONBOARD_KEY) !== '1'),
+      // The one-page intro: from the navigation (intro button, `/intro`, the empty chat's link) or `?intro=1`.
+      onboarding: p.get('intro') === '1' || (settings.design === 'classic' && provider === 'scripted' && fresh),
       toast: null,
       paneTreeId: null,
     },
@@ -293,6 +307,8 @@ export function createApp(opts: AppOptions) {
   };
 
   let history: NavHistory | null = null;
+  /** When the tour started (ms), for `tour_done`; null outside it. */
+  let tourSince: number | null = store.getState().ui.view.kind === 'tour' ? Date.parse(now()) : null;
   const route = () => {
     const s = store.getState();
     return routeOf(s.ui.view, s.session.activeConversationId);
@@ -438,6 +454,37 @@ export function createApp(opts: AppOptions) {
     finishOnboarding() {
       save(storage, ONBOARD_KEY, '1');
       store.dispatch({ type: 'onboarding', open: false });
+    },
+
+    /** The guided tour (M11 U1), from the start or where it was left. */
+    startTour(via: NavVia = 'click') {
+      tourSince = Date.parse(now());
+      if (store.getState().ui.onboarding) store.dispatch({ type: 'onboarding', open: false });
+      navigate({ kind: 'tour', step: resumeStep(stored(storage, TOUR_KEY)) }, { via });
+    },
+    /** Show step `step` (0-based) of `of`; `name`: its concept, for the usage log. */
+    tourTo(step: number, of: number, name: string, how: Exclude<TourHow, 'try'>) {
+      tourSince ??= Date.parse(now());
+      save(storage, TOUR_KEY, String(step));
+      track({ type: 'tour_step', payload: { step: step + 1, of, name, how } });
+      navigate({ kind: 'tour', step }, { via: how === 'key' ? 'key' : 'click' });
+    },
+    /**
+     * Leave the tour. `skip` and `done` mark it seen (no tour on the next visit); `try` pauses it
+     * after step `step` to run that step's action: the next visit resumes at the step after it.
+     */
+    endTour(how: 'skip' | 'done' | 'try', step: number, of: number, name: string) {
+      const ms = tourSince === null ? null : Date.parse(now()) - tourSince;
+      if (how === 'try') {
+        save(storage, TOUR_KEY, String(Math.min(step + 1, of - 1)));
+        track({ type: 'tour_step', payload: { step: step + 1, of, name, how } });
+      } else {
+        save(storage, ONBOARD_KEY, '1');
+        forget(storage, TOUR_KEY);
+        tourSince = null;
+        track(how === 'skip' ? { type: 'tour_skip', payload: { step: step + 1, of, name, ms } } : { type: 'tour_done', payload: { of, ms } });
+      }
+      if (store.getState().ui.view.kind === 'tour') navigate(CHAT, { via: 'click', replace: true });
     },
 
     newChat,
