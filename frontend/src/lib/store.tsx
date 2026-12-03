@@ -239,7 +239,8 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
     const touched = treesOfConversation(activeId, { attempts: legacy, membership });
     // Concept trees that lost every leaf to the M3 trees are not shown.
     const projected = projectForest(trees, concepts, legacy, { conversationId: activeId }).filter((t) => t.branches.length);
-    const m3ByChat = new Map(Object.values(conversations).map((c) => [c.id, chatTrees(c, treeMessages[c.id] ?? [], c.id === activeId)]));
+    const subjects = new Set(Object.values(concepts).filter((c) => c.kind === 'subject' && !c.deletedAt).map((c) => c.id));
+    const m3ByChat = new Map(Object.values(conversations).map((c) => [c.id, chatTrees(c, treeMessages[c.id] ?? [], c.id === activeId, subjects)]));
     const mine = orderForPane(m3ByChat.get(activeId) ?? [], treeMessages[activeId] ?? []);
     const touchedLegacy = touched.filter((id) => projected.some((t) => t.id === id));
     // A chat that has not grown anything yet shows its subject's most recent tree.

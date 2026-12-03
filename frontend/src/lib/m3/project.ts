@@ -34,8 +34,11 @@ function leafOf(m: TreeMessage, active: boolean, visible?: number): Leaf {
   };
 }
 
-/** The trees of one chat, in root-slot order. */
-export function chatTrees(conv: Conversation, list: Message[], active: boolean): TreeData[] {
+/**
+ * The trees of one chat, in root-slot order. `subjects`: the subjects that exist; a chat whose
+ * subject is missing grows its trees in the grove `other` (they would not be drawn otherwise).
+ */
+export function chatTrees(conv: Conversation, list: Message[], active: boolean, subjects?: ReadonlySet<Id>): TreeData[] {
   const placed = list.filter(isPlaced).sort((a, b) => compareSlots(a.tree.slot, b.tree.slot));
   if (!placed.length) return [];
   const { template } = templateOf(list);
@@ -60,7 +63,7 @@ export function chatTrees(conv: Conversation, list: Message[], active: boolean):
       return {
         id: `${M3_TREE_PREFIX}${root.id}`,
         title: root.tree.title ?? root.text.slice(0, 34),
-        grove: conv.subjectId ?? 'other',
+        grove: conv.subjectId && (!subjects || subjects.has(conv.subjectId)) ? conv.subjectId : 'other',
         updatedAt,
         live: active || undefined,
         branches,

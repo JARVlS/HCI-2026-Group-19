@@ -73,6 +73,11 @@ describe('M3 projection', () => {
     expect(outline.nodes.filter((n) => n.kind === 'branch').every((n) => n.messageId)).toBe(true);
   });
 
+  it('a chat whose subject is missing grows its trees in the grove "other"', () => {
+    expect(chatTrees(conv, chat('fold10', 'fold'), false, new Set(['ml']))[0].grove).toBe('ml');
+    expect(chatTrees(conv, chat('fold10', 'fold'), false, new Set())[0].grove).toBe('other');
+  });
+
   it('a tree with only its root prompt is laid out (a seedling), not dropped', () => {
     const [t] = chatTrees(conv, chat('fold10', 'fold').slice(0, 1).map((m) => ({ ...m, tree: { ...m.tree!, slot: 'S1' } })), true);
     expect(t.branches).toEqual([]);
