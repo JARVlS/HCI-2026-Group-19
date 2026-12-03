@@ -12,7 +12,7 @@ import { cut, eventsOf, type EventEnv, type UsageEvent } from './events';
 import { createLive, type Backend, type Live } from './live';
 import { locate } from './locate';
 import { isPlaced } from './m3/node';
-import { schedulePlacing } from './m3/placer';
+import { schedulePlacing, waiting } from './m3/placer';
 import { CHAT, initialView, routeOf, sameView, type NavVia, type View } from './nav';
 import { watchUsage } from './pageEvents';
 import { SESSION_KEY } from './session';
@@ -288,6 +288,12 @@ export function createApp(opts: AppOptions) {
     });
   };
   const deps = (): TurnDeps => ({ provider: provider(), dispatch: store.dispatch, getState: store.getState, newId, now, judged: opts.judged });
+  /** M3 trees (ADR-18): a chat's prompts left waiting (a reload while placing, a failed judge) are placed when it opens. */
+  const resumePlacing = () => {
+    const s = store.getState();
+    const id = s.session.activeConversationId;
+    if (waiting(s.domain.messagesByConv[id] ?? []).length) void schedulePlacing(deps(), id);
+  };
 
   const showDemo = (empty: boolean) => store.dispatch({ type: 'hydrate', ...demoWorld(empty) });
 
@@ -377,6 +383,7 @@ export function createApp(opts: AppOptions) {
       show(CHAT);
     }
     if (isLive()) await live.loadMessages(id);
+    resumePlacing();
     const after = store.getState();
     if (!messageId || after.session.activeConversationId !== id || after.session.chatLoad[id]) return;
     if (after.domain.messagesByConv[id]?.some((m) => m.id === messageId)) jumpTo(messageId);
@@ -398,7 +405,7 @@ export function createApp(opts: AppOptions) {
     start(): () => void {
       if (isLive()) {
         log.start();
-        void live.boot();
+        void live.boot().then(resumePlacing);
       }
       if (!opts.page) return () => {};
       const unwatch = [
