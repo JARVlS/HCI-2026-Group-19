@@ -36,6 +36,17 @@ const QUESTION_LABEL: Record<string, string> = {
   regularization: 'name one regularizer',
 };
 
+/** The demo forest's leaves that are due first (`forest.ts`), by label: what a demo of the quiz gets to see. */
+const PAST: Record<string, [question: string, answer: string]> = {
+  'merge conflicts': ['When does Git report a merge conflict?', 'When both sides changed the same lines (or one deleted what the other changed), so Git cannot choose for you.'],
+  'pull requests': ['What is a pull request for?', 'To propose merging a branch, so others can review and discuss the changes first.'],
+  'hash tables': ['How does a hash join use a hash table?', 'It builds a table on the join key of one input, then looks up each row of the other in it.'],
+  'query plans': ['What does a query plan tell you?', 'The steps the database will take: which indexes, join methods and order it uses.'],
+  'self join': ['What is a self join?', 'A table joined with itself, under two aliases, to relate rows of the same table.'],
+  'least squares': ['What does least squares minimise?', 'The sum of the squared differences between the observed values and the predictions.'],
+  'heuristic evaluation': ['Who inspects the interface in a heuristic evaluation, and against what?', 'A few evaluators (experts), against a list of usability principles such as Nielsen’s.'],
+};
+
 const ideasFor = (c: ConceptDef): Idea[] => [
   { kind: 'question', label: QUESTION_LABEL[c.id], prompt: c.quiz.q },
   { kind: 'explore', label: EXPLORE[c.id][0], prompt: EXPLORE[c.id][1] },
@@ -64,6 +75,8 @@ export function demoQuizCard(leafId: string | null, label: string, topic: string
   // A leaf must be the scenario's own (by id or name): "confirmation bias" is not "weights & biases".
   const concept = leafId ? (CONCEPT_BY_ID[leafId] ?? CONCEPTS.find((c) => c.label.toLowerCase() === l)) : matchConcepts(label)[0];
   if (concept) return { question: concept.quiz.q, answer: concept.quiz.answer, model: DEMO_MODEL };
+  const past = Object.hasOwn(PAST, l) ? PAST[l] : null;
+  if (past) return { question: past[0], answer: past[1], model: DEMO_MODEL };
   return {
     question: `In one sentence: what is “${l}”${topic ? `, in ${topic.toLowerCase()}` : ''}?`,
     answer: 'The demo has no model, so there is no answer written down for this one. Compare with what you remember, or look it up in the chat.',

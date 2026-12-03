@@ -145,9 +145,10 @@ describe('the providers', () => {
     expect(demoSuggestions([{ role: 'user', text: 'tell me about whales' }]).items.map((i) => i.kind)).toEqual(['question', 'explore']);
     expect(await p.json('quiz', quizInput, signal())).toMatchObject({ question: 'What does the loss function tell the network?', model: DEMO_MODEL });
     expect(demoQuizCard(null, 'backprop', null).question).toContain('backpropagation');
+    expect(demoQuizCard('git-b1-l0', 'Merge conflicts', 'Git branching').question).toBe('When does Git report a merge conflict?');
     // A leaf of another tree that only shares a word with a demo concept gets the generic question.
     expect(demoQuizCard('t-1', 'Confirmation bias', 'Cognitive biases').question).toBe('In one sentence: what is “confirmation bias”, in cognitive biases?');
-    expect(demoQuizCard('t-2', 'Inner join', null)).toEqual(demoQuizCard('t-2', 'Inner join', null));
+    expect(demoQuizCard('t-2', 'Constructor', null).question).toBe('In one sentence: what is “constructor”?');
   });
 
   it('every demo concept has ideas that pass the same validation', () => {
