@@ -10,7 +10,7 @@ import { shortDate } from '../../lib/time';
 import type { TreeData } from '../../lib/types';
 import { isM3Tree } from '../../lib/m3/project';
 import { AsciiTreeView } from '../../shared/AsciiTreeView';
-import { useLeafJump } from './Chats';
+import { useAllChats, useLeafJump } from './Chats';
 import { Scrubber } from './Pane';
 import { G, K, Radios, lower, typing, useSettled, useUi } from './ui';
 
@@ -96,6 +96,7 @@ function useForestData(days: number) {
 
 export function Forest() {
   const { state, activeTree, groves, track, back } = useStore();
+  useAllChats(true);
   const { days, setDays, refs } = useUi();
   const { infos, byId } = useForestData(days);
   const asked = forestFocus(state);

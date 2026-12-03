@@ -128,9 +128,22 @@ function Crown({ scores, title }: { scores: number[]; title: string }) {
 }
 
 /** The chat list (`c`, /chats). */
+/**
+ * Live mode loads a chat's messages when it is opened, but the M3 trees live on the messages
+ * (ADR-18): the forest and the chat list load every chat's messages, once per visit.
+ */
+export function useAllChats(on: boolean) {
+  const { state, loadChat } = useStore();
+  const ids = Object.keys(state.domain.conversations).join(' ');
+  useEffect(() => {
+    if (on) ids.split(' ').filter(Boolean).forEach(loadChat);
+  }, [on, ids, loadChat]);
+}
+
 export function ChatList() {
   const { state, chats, mode, openChat, newChat, back } = useStore();
   const close = useCallback(() => back(), [back]);
+  useAllChats(state.ui.view.kind === 'chats');
   if (state.ui.view.kind !== 'chats') return null;
   const items: Item[] = chats.flatMap((g) =>
     g.items.map((c) => ({
