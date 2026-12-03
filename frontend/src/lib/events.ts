@@ -1,5 +1,6 @@
 import { ROLES, type OwnSetup } from '../ai/own/setup';
 import { isLiveChoice } from '../ai/providers';
+import type { IdeaKind } from '../ai/schemas/squirrel';
 import type { Id, Message } from './domain';
 import { liveAttempts, treeOfConcept } from './links';
 import { sheetOf, type NavVia, type ViewKind } from './nav';
@@ -7,6 +8,9 @@ import type { TourHow } from './tour';
 import { pct } from './modes';
 import { treeLeaves } from './project';
 import { looksLikeQuizAnswer } from './quiz';
+import type { Rating } from './retention';
+import type { QuizClose, QuizSource, QuizStage } from './squirrel';
+import type { SquirrelOrigin } from './squirrelText';
 import { isScore } from './scores';
 import { findMessage, type Action, type State, type UiState } from './state';
 import type { Mode, ProviderChoice, ScoreKey, Settings, Theme } from './types';
@@ -63,7 +67,8 @@ type Role = Message['role'];
 export type UsageEvent =
   /* Derived from the store (`eventsOf`), in every design. */
   | Ev<'session_start', { provider: ProviderChoice; chats: number; trees: number; concepts: number; width: number; height: number; theme: Theme; signedIn: boolean } & Device>
-  | Ev<'turn_sent', { messageId: Id; text: string; chars: number; words: number; mode: Mode | null; confidence: number | null; thinking: number | null; quizAnswer: boolean }>
+  /** `squirrel`: the message is a squirrel idea sent as it was (`unchanged`: not the student's thinking), changed (`edited`), or neither. */
+  | Ev<'turn_sent', { messageId: Id; text: string; chars: number; words: number; mode: Mode | null; confidence: number | null; thinking: number | null; quizAnswer: boolean; squirrel: SquirrelOrigin }>
   /** The first text of a reply arrived: `ms` since its message was sent. */
   | Ev<'reply_first', { messageId: Id; userMessageId: Id; ms: number | null }>
   | Ev<'reply_done', { messageId: Id; userMessageId: Id | null; text: string; chars: number; ms: number | null; model: string | null; stopped: boolean }>
@@ -116,6 +121,16 @@ export type UsageEvent =
   | Ev<'squirrel_poke', { dizzy: boolean }>
   /** A tip's button after a poke ("quiz me", "skip ahead", …). */
   | Ev<'squirrel_tip', { text: string; action: string }>
+  /** The squirrel's ideas appeared by it (after a quiet while); `model`: who wrote them. */
+  | Ev<'suggest_shown', { count: number; kinds: string[]; labels: string[]; prompts: string[]; model: string | null }>
+  /** An idea was clicked and put into the prompt (never sent); `draftChars`: what the prompt held before. */
+  | Ev<'suggest_click', { index: number; kind: IdeaKind; label: string; prompt: string; draftChars: number }>
+  /** A quiz question appeared. `source`: what brought it up; `round` 2 and up: "another"; `stability`: the leaf's days before. */
+  | Ev<'quiz_shown', { source: QuizSource; round: number; leafId: Id | null; label: string; question: string; model: string | null; stability: number | null }>
+  /** The student graded it: `ms` since it appeared, `revealMs` until the answer was shown, `stability` after. */
+  | Ev<'quiz_answered', { source: QuizSource; round: number; leafId: Id | null; rating: Rating; ms: number; revealMs: number; stability: number | null }>
+  /** Closed without a grade, at `stage`; `how`: esc, the close button, leaving the chat, or another quiz. */
+  | Ev<'quiz_dismissed', { source: QuizSource; round: number; leafId: Id | null; stage: QuizStage; how: QuizClose; ms: number | null }>
   /** The fast model's rating of a draft landed (prototype A only): the draft as rated. */
   | Ev<'draft_rated', { text: string; percent: number; mode: Mode; model: string | null; chars: number }>
   /** A paste into the prompt; `draftChars`: the draft's length before it. */
@@ -290,6 +305,7 @@ export function eventsOf(prev: State, next: State, a: Action, env: () => EventEn
           confidence: msg.classification?.confidence ?? null,
           thinking: isScore(thinking) ? pct(thinking.p) : null,
           quizAnswer: looksLikeQuizAnswer(msg.text, prev.session.pendingQuiz),
+          squirrel: a.squirrel ?? null,
         },
       });
       break;

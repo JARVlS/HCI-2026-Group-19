@@ -10,6 +10,7 @@ import { OTHER_BRANCH, projectForest } from './project';
 import { looksLikeQuizAnswer } from './quiz';
 import { scoredLabel } from './scores';
 import { findMessage, type Action, type State } from './state';
+import type { SquirrelOrigin } from './squirrelText';
 import type { Classification, Score, ScoreKey } from './types';
 
 /**
@@ -57,6 +58,8 @@ export interface SendInput {
   thinking?: ScoreResult;
   /** The composer's call for exactly this text, still on its way: the turn takes it over instead of asking twice. */
   rating?: Promise<ScoreResult>;
+  /** The text is a squirrel idea, as it was or edited (usage log). */
+  squirrel?: SquirrelOrigin;
 }
 
 /** How many earlier turns the analysis sees (ADR-6). */
@@ -100,7 +103,7 @@ export async function sendTurn(deps: TurnDeps, input: SendInput, signal: AbortSi
     analysis: 'pending',
     provider: deps.provider.kind,
   };
-  deps.dispatch({ type: 'user', msg: user });
+  deps.dispatch({ type: 'user', msg: user, ...(input.squirrel && { squirrel: input.squirrel }) });
   await reply(deps, user, Boolean(input.veilDelegated), signal, input.rating);
 }
 

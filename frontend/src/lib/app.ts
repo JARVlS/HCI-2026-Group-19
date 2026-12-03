@@ -13,9 +13,12 @@ import { scoreFnOf } from './draftScore';
 import { cut, eventsOf, type EventEnv, type UsageEvent } from './events';
 import { createLive, type Backend, type Live } from './live';
 import { locate } from './locate';
+import { projectForest } from './project';
 import { CHAT, initialView, routeOf, sameView, type NavVia, type View } from './nav';
 import { watchUsage } from './pageEvents';
+import { ReviewLog } from './reviews';
 import { SESSION_KEY } from './session';
+import { Squirrel } from './squirrel';
 import { isBusy, reducer, type Action, type DomainState, type State } from './state';
 import { SyncQueue, watchPage, type KeyValue } from './sync';
 import { EventLog, fingerprint } from './telemetry';
@@ -281,6 +284,21 @@ export function createApp(opts: AppOptions) {
     if (isLive()) log.record(e);
   };
 
+  /** Quiz reviews stay in this browser; the demo keeps them in memory (it saves nothing). */
+  const reviews = new ReviewLog(() => (isLive() ? storage : null));
+  const squirrel = new Squirrel({
+    getState: store.getState,
+    provider,
+    forest: () => {
+      const { trees, concepts, attempts } = store.getState().domain;
+      return projectForest(trees, concepts, attempts);
+    },
+    reviews,
+    track,
+    toast,
+    now: () => Date.parse(now()),
+  });
+
   let controller: AbortController | null = null;
   const abort = () => controller?.abort();
   const run = (go: (signal: AbortSignal) => Promise<void>) => {
@@ -292,17 +310,24 @@ export function createApp(opts: AppOptions) {
   };
   const deps = (): TurnDeps => ({ provider: provider(), dispatch: store.dispatch, getState: store.getState, newId, now });
 
-  const showDemo = (empty: boolean) => store.dispatch({ type: 'hydrate', ...demoWorld(empty) });
+  const showDemo = (empty: boolean) => {
+    store.dispatch({ type: 'hydrate', ...demoWorld(empty) });
+    squirrel.reset();
+    reviews.reload();
+  };
 
   /**
    * Switching between demo and live switches the world: live loads the user's chats, scripted shows
    * the demo. Between `arbor` and `own` the world stays: the next message goes to the other models.
    */
   const enter = (choice: ProviderChoice, before: ProviderChoice) => {
+    // Another model: what the squirrel has from the old one goes.
+    squirrel.reset();
     if (isLiveChoice(choice) === isLiveChoice(before)) return;
     abort();
     if (isLiveChoice(choice)) {
       log.start();
+      reviews.reload();
       void live.boot();
     } else {
       live.stop();
@@ -390,6 +415,8 @@ export function createApp(opts: AppOptions) {
     provider,
     /** Does this prototype give feedback while writing (condition A)? False: no score line, no draft scoring. */
     liveFeedback,
+    squirrel,
+    reviews,
     /** The rating of drafts while they are typed; null without live feedback or without a provider that rates. */
     scoreDraft: () => (liveFeedback ? scoreFnOf(provider()) : null),
     /** Settings → model: the keys, test connection and the endpoints' model lists. */
@@ -430,6 +457,8 @@ export function createApp(opts: AppOptions) {
         if (a.patch.provider !== before) enter(a.patch.provider, before);
         return;
       }
+      // Another endpoint or model of one's own: the squirrel may try again.
+      if (a.type === 'settings' && a.patch.own) squirrel.reset();
       // A revealed guess may need scoring (live mode); `revealTurn` dispatches the reveal itself.
       if (a.type === 'reveal') return void revealTurn(deps(), a.id, a.guess);
       if (a.type !== 'reset') return store.dispatch(a);
@@ -444,7 +473,8 @@ export function createApp(opts: AppOptions) {
       const s = store.getState();
       if (isBusy(s.session.turn) || !text.trim()) return;
       if (!s.domain.messagesByConv[s.session.activeConversationId]) return void toast('this chat is still loading');
-      run((signal) => sendTurn(deps(), { ...o, text }, signal));
+      const from = squirrel.originOf(text);
+      run((signal) => sendTurn(deps(), { ...o, text, squirrel: from }, signal));
       // `sendTurn` puts the message into the store before its first await.
       return store.getState().session.turn.userMessageId;
     },

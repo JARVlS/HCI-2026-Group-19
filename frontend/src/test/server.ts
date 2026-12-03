@@ -1,4 +1,4 @@
-import type { Provider } from '../ai/provider';
+import type { AnalyzeInput, Provider } from '../ai/provider';
 import type { TurnAnalysis } from '../ai/schemas/turnAnalysis';
 import type { Message } from '../lib/domain';
 import { createSession } from '../lib/session';
@@ -95,7 +95,8 @@ export function biologyProvider(): Provider {
       onDelta('a harmless copy.');
       return { text: 'Vaccines show the body a harmless copy.', model: 'fake' };
     },
-    async json(_task, input) {
+    async json(_task, raw) {
+      const input = raw as AnalyzeInput;
       const biology = input.graph.find((c) => c.kind === 'subject' && c.label === 'Biology');
       const analysis: TurnAnalysis = {
         message: { mode: 'own', confidence: 0.9, reasons: ['states a claim'], evidence: [] },

@@ -642,7 +642,9 @@ URL params for the study (`?pid&cond&…`) stay in the query string; the hash on
 `concepts`, `settings` (`section: 'model'` is the model sheet). `tree`, `graph` and `study` become
 kinds when M5 builds them; tree vs. outline stays a setting of the pane (it is the start value of
 the third A/B candidate). The store keeps the view without the chat id (the active chat), the URL
-has it. The *study* wedge keeps its place, dim, and says it comes with M5. The settings pop-up has a
+has it. The *study* wedge keeps its place, dim, and says it comes with M5.
+*3 Dec 2026:* the ↓ wedge is **quiz** now (M11 U2); no other wedge moved. A study hub (M12) would
+need that decision again. The settings pop-up has a
 URL but never its own history entry (a click outside it must not be undone by an async
 `history.back()`). The nested *chats* ring is pointer only; keyboard users have `c` and `/chats`.
 
@@ -1452,6 +1454,38 @@ next visit) and logs `tour_step` with `how: 'try'`. Tests: `tour.test.ts`, the t
 `nav.test.ts`, `app.test.ts`, `app.events.test.ts`; screenshots of every step at 1400×900 light and
 dark and at 390×844. Open: the study note above (same tour in both A/B groups?), and the tour picks
 up concept #13 when M12 adds it.
+
+**U2 The squirrel gets useful** (Leon, 3 Dec 2026)
+*Why:* the squirrel only mirrored the labels. It should help the student think: offer things to ask
+or explore, and keep what they learnt awake with quick self-graded quizzes.
+*Same in both A/B prototypes (ADR-9):* it is not part of the IV, and in B it never reacts to the draft.
+- [x] Tasks `suggest` and `quiz` on all providers, both backend task `quiz` (a weak model on the
+      backend branch `hci/squirrel-backend`); answers checked item by item, plain text.
+- [x] Ideas after 20 s of quiet, once per chat state; a click fills the prompt, never sends.
+- [x] Quiz card (space, 1–4 = again/hard/good/easy): after 90 s of quiet (once per period and per
+      10 min), or radial ↓, *quiz me*, `/quiz [topic]`, `q` on a leaf, the forest, the tip.
+- [x] Reviews change the forgetting model (`lib/retention.ts`); kept in the browser only, no chat
+      message and no attempt.
+- [x] Study honesty: `turn_sent.squirrel` (`unchanged` | `edited` | null), unchanged ones left out
+      of the self-thinking curves and counted; events `suggest_shown/click`,
+      `quiz_shown/answered/dismissed`.
+- [x] Nothing by itself with nudges off, paused or the squirrel hidden; no polling, no calls on a
+      hidden page.
+*Accept:* in `?demo=1`, 20 quiet seconds show ideas, a click fills the prompt and sends nothing;
+90 show a quiz that does not take the focus; a grade moves the leaf in the forest; with nudges off
+neither happens.
+*Test:* `idle.test.ts`, `recall.test.ts`, `squirrel.test.ts`, `squirrelText.test.ts`,
+`ai/schemas/squirrel.test.ts` (fake timers, no network); screenshots at 1280×800 and 390×844.
+*Built (3 Dec 2026, branch `hci/squirrel`):* as above; details in `frontend/README.md` → *The
+squirrel*. **Changed behaviour:** `/quiz`, `q` on a leaf, the forest's *quiz* and the tip open the
+card instead of sending *"Quiz me on …"* (that still works typed, and from *make it yours*, which
+stays in the chat). Ideas are only made while the pane is open. **Open:** not run against a real
+model (neither the weak backend model nor an own endpoint), so the prompts are untested in the
+wild; the tour and `?` sheet texts do not mention any of it yet (the radial entry there still says
+*study*); the backend branch must be deployed for the weak model (until then task `quiz` goes to
+the analysis model).
+*Study note:* an idea can raise the thinking score of whoever answers it; report how often ideas
+were used per group.
 
 ### M12 Course materials and the instant overview (BE + FE, shaped in a brainstorm first) ⇢ M2, M2b, ADR-17; feeds M4 (seed), M5 (priors)
 *Why (Leon, 24 Nov 2026):* the tutor has to assume what the lecture covered and how far the

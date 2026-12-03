@@ -73,6 +73,7 @@ export function Results({ chats, unplaced, people }: Extracted & { people: Peopl
   const pick = (key: string) => setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...pair.map((c) => c.key), key].slice(-2)));
   const gaps = analysis.rows.reduce((n, r) => n + r.chat.gaps, 0);
   const sent = analysis.rows.reduce((n, r) => n + r.chat.sent, 0);
+  const squirrel = analysis.rows.reduce((n, r) => n + r.chat.squirrel, 0);
   const unknown = analysis.rows.filter((r) => r.chat.prototype === 'unknown').length;
 
   if (!chats.length) return <p className="l-dim">no sent messages in the log yet.{unplaced > 0 && ` (${unplaced} name no chat.)`}</p>;
@@ -94,6 +95,7 @@ export function Results({ chats, unplaced, people }: Extracted & { people: Peopl
       </div>
       <p className="l-dim">
         {analysis.rows.length} of {chats.length} chats shown ({analysis.hidden} with fewer than {min}). in the shown ones {gaps} of {sent} sent messages have no thinking score and are skipped.
+        {squirrel > 0 && ` squirrel ideas sent unchanged, left out as not the student’s thinking: ${squirrel}.`}
         {unplaced > 0 && ` sent messages that name no chat (in no series): ${unplaced}.`}
         {unknown > 0 && ` shown chats without a single known prototype (listed, but in no mean): ${unknown}.`}
       </p>
@@ -229,6 +231,7 @@ function ChatTable({ analysis, people, picked, onPick }: { analysis: Analysis; p
               <td data-label="messages">
                 {chat.values.length}
                 {chat.gaps > 0 && <span className="l-dim"> +{chat.gaps} unscored</span>}
+                {chat.squirrel > 0 && <span className="l-dim"> +{chat.squirrel} squirrel</span>}
               </td>
               <td data-label="mean">{percentOf(mean)}</td>
               <td data-label="trend">{change(trend)}</td>

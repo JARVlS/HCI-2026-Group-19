@@ -13,6 +13,7 @@ export const REGIONS: readonly (readonly [string, string])[] = [
   ['welcome', '.w-root'],
   ['intro', '.a-intro'],
   ['sheet', '.a-sheet-back'],
+  ['quiz', '.a-quiz'],
   ['forest', '.a-forest'],
   ['pane', '.a-pane'],
   ['composer', '.a-composer'],

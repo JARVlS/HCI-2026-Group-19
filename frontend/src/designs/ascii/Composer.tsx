@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { DEMO_MODEL } from '../../data/demoRatings';
 import { DraftLog } from '../../lib/draftLog';
 import { ratable, useDraftScore, type DraftView } from '../../lib/draftScore';
 import { cut } from '../../lib/events';
 import { MODE_META, pct, thinkingMode } from '../../lib/modes';
+import { mergeDraft } from '../../lib/squirrelText';
 import { useStore } from '../../lib/store';
 import { useAccount } from '../../Welcome';
 import type { Mode, NudgeLevel, ProviderChoice, Theme } from '../../lib/types';
@@ -50,10 +51,17 @@ export function Composer() {
   const arg = rest.join(' ').trim();
   const menu = isCmd ? commands.filter((c) => (rest.length ? c.name === word.toLowerCase() : c.name.startsWith(word.toLowerCase()))) : [];
 
-  // Text pushed in from elsewhere (explain it back, concept sheet, …).
+  // Text pushed in from elsewhere (explain it back, concept sheet, …). With `keep` (a squirrel idea)
+  // it joins what is there; the caret ends up behind it either way. Nothing is ever sent.
+  const inserted = useRef<string | null>(null);
   useEffect(() => {
     if (!state.ui.draft.nonce) return;
-    setText(state.ui.draft.text);
+    const { text: add, keep } = state.ui.draft;
+    if (keep) {
+      const last = inserted.current;
+      setText((draft) => mergeDraft(draft, add, last));
+      inserted.current = add;
+    } else setText(add);
     focusPrompt();
   }, [state.ui.draft, focusPrompt]);
 
@@ -304,7 +312,7 @@ const PROVIDER_TOAST: Record<ProviderChoice, string> = {
 };
 
 function useCommands(): Cmd[] {
-  const { state, dispatch, send, stop, retry, busy, toast, messages, mode, newChat, renameChat, sync, navigate, startTour } = useStore();
+  const { state, dispatch, send, stop, retry, busy, toast, messages, mode, newChat, renameChat, sync, navigate, startTour, squirrel } = useStore();
   const ui = useUi();
   const account = useAccount();
   return useMemo(() => {
@@ -317,7 +325,7 @@ function useCommands(): Cmd[] {
     };
     const lastUser = [...messages].reverse().find((m) => m.role === 'user');
     return [
-      { name: 'quiz', args: '[topic]', desc: 'quiz me (retrieval practice)', run: (a) => send(a ? `Quiz me on ${a}` : 'Quiz me') },
+      { name: 'quiz', args: '[topic]', desc: 'one quick question: what fades next, or a topic', run: (a) => void squirrel.openQuiz('command', a ? { topic: a } : {}) },
       {
         name: 'hint',
         args: '<question>',
@@ -417,5 +425,5 @@ function useCommands(): Cmd[] {
       { name: 'intro', desc: 'what arbor is about, on one page', run: () => dispatch({ type: 'onboarding', open: true }) },
       { name: 'tour', desc: 'the guided tour, one idea at a time', run: () => startTour('command') },
     ] satisfies Cmd[];
-  }, [state.settings, state.session.turn.status, messages, busy, dispatch, send, stop, retry, toast, ui, mode, newChat, renameChat, account, sync.pending, startTour]);
+  }, [state.settings, state.session.turn.status, messages, busy, dispatch, send, stop, retry, toast, ui, mode, newChat, renameChat, account, sync.pending, startTour, squirrel]);
 }

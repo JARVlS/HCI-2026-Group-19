@@ -1,7 +1,8 @@
 import { DEMO_MODEL, demoRating } from '../../data/demoRatings';
+import { demoQuizCard, demoSuggestions } from '../../data/demoSquirrel';
 import { CONCEPT_BY_ID, LIVE_TREE } from '../../data/scenario';
 import { MODE_SCORE, thinkingMode } from '../../lib/modes';
-import type { AnalyzeInput, ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, ScoreInput, ScoreResult, TurnContext } from '../provider';
+import type { AnalyzeInput, ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, QuizInput, ScoreInput, ScoreResult, SuggestInput, TurnContext } from '../provider';
 import { ProviderError, sleep } from '../provider';
 import type { TurnAnalysis } from '../schemas/turnAnalysis';
 import { gradeQuizAnswer, looksLikeQuizAnswer, respond } from './engine';
@@ -52,8 +53,15 @@ export class ScriptedProvider implements Provider {
 
   async json<K extends JsonTask>(task: K, input: JsonTasks[K]['input'], signal: AbortSignal): Promise<JsonTasks[K]['output']> {
     if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+    type Out = JsonTasks[K]['output'];
+    // The squirrel's ideas and questions are fixtures too (`data/demoSquirrel.ts`), labelled as such.
+    if (task === 'suggest') return demoSuggestions((input as SuggestInput).recent) as Out;
+    if (task === 'quiz') {
+      const q = input as QuizInput;
+      return demoQuizCard(q.leafId, q.label, q.topic) as Out;
+    }
     if (task !== 'analyze') throw new Error(`scripted provider: no task ${task}`);
-    return this.analyze(input) as JsonTasks[K]['output'];
+    return this.analyze(input as AnalyzeInput) as Out;
   }
 
   /** The fixture's rating, applied to every concept the scripted reply touched. Not rated: no label and no leaf. */
