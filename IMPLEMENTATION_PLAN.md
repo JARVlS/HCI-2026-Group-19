@@ -198,6 +198,11 @@ parameters for this planner or a policy implemented as `OptimalPlanner`. The Gur
 stays in the notebook (no runtime dependency). Splits must keep leaf ids, so the ASCII tree can
 animate leaves gliding into the new tree (object constancy, as with the outline toggle).
 
+*Amended 3 Dec 2026 (ADR-18):* the tree **structure** of prompts sent from now on comes from our
+M3 itself, not from this planner: one node per student prompt, placed by M3's objective. Concepts,
+attempts, the planner and the concept trees stay for messages sent before, and still feed
+retention, mastery, groves and roots between trees.
+
 ### ADR-3 The frontend orchestrates a turn; the backend is a thin, guarded relay plus persistence
 Prompts, JSON schemas and turn logic live in **TypeScript** (`frontend/src/ai/`). That's the only
 way every provider (backend Claude, BYOK, local Ollama, ChatGPT) behaves identically without
@@ -788,6 +793,94 @@ ADR-7), whether the student has never heard of it or has reviewed it in Anki for
 
 ---
 
+### ADR-18 The knowledge tree is M3's placement of the chat's prompts (3 Dec 2026)
+Our HCI Milestone 3 (team repo `jonas6101/HCI-M3`) optimised a sidebar tree of a study session's
+prompts as an integer program. Until now Arbor grew concept trees from the turn analysis and left
+the M3 result out (ADR-2's `TreePlanner` seam was never filled). From 3 Dec 2026 the tree of a
+chat **is** the M3 placement of that chat's prompts. Spec, data and fixtures:
+`research/m3-tree/` (`SPEC_M3_TREE.md` first); code: `frontend/src/lib/m3/`.
+
+**What is taken from M3 unchanged** (formulation v2, `config.yaml`):
+- **One node = one student prompt**, shown by a short title. Trees are the root slots of a fixed
+  template {R, b, D, visible?}: default R 4, b 3, D 3 (branch `implementation`, 52 slots); the
+  `fold` variant (2 / 4 / 3, 3 visible per list, the rest behind "▸ more") runs on the same code
+  (`?tree=fold`, per chat: the template of its first prompt).
+- On every new prompt **all** prompts of the chat are placed again, maximising
+  `J = α·Σ fit − β·Σ f·T(slot) − μ·Σ w·d(slot, old slot) − F·[any move]`, with M3's constraints
+  (one slot each, lists fill from the top, no prompt under an empty slot, child fit ≥ τ = 0.25, no
+  minimum for roots), navigation time T (Model Human Processor + Fitts), move distance d, revisits
+  f = w = 1 + re-reads, and α 1, β 0.25, μ 0.3, F 0.2. Actions: `new_tree`, `branch`,
+  `restructure` (older prompts moved), `full` (no feasible slot; the prompt is never placed).
+- Judge scores are write-once; the judge only scores, the optimiser decides.
+
+**How it runs in the app** (`lib/m3/placer.ts`): after send, the prompt is judged with the new
+`tree` task and placed; per chat a queue places prompts strictly in send order (a second message
+sent before the first one's judge answered waits for it). Each user message stores its node in
+the extra field `tree` (status, slot, title, root fit, `fit` per earlier prompt, revisits); the
+backend keeps unknown message fields in `meta_json`, so there is **no schema change**, and a
+restructure re-saves exactly the moved older messages (backend test
+`test_a_later_sync_of_an_older_message_replaces_its_meta`). A node with 52 earlier prompts' scores
+is about 2 KB of the 20 000 characters allowed. The pane, the outline, the forest and the drawn
+links show the structure: each root is a tree titled by its root prompt, its children are named
+branches (each a clickable prompt with its own glyph), grandchildren hang under them, slot order,
+ids = message ids (a restructure glides; a toast says "moved X under Y"). Usage events
+`tree_placed`, `tree_judge_failed`, `tree_revisit`.
+
+**"From now on":** messages without `tree` (sent before) keep their concept trees; prompts with
+`tree` are left out of the concept projection (a concept tree left empty is not shown). An old
+chat continued today places its new prompts with M3. The turn analysis keeps running: it still
+feeds attempts, retention, mastery, groves and roots between trees (a prompt node connects to
+another tree through the concepts it touched). Demo: the seed chat starts as an M3 tree.
+
+**Departures from M3, all of them:**
+1. **No integer program at runtime.** `place()` is pure TypeScript: every way to add the new
+   prompt (any list position, or taking a prompt's place and adopting it), a steepest-ascent local
+   search with compound moves (subtree moves, subtree swaps, place swaps that keep the children's
+   slots, adopt), then a branch and bound over the slots seeded with that result, which proves
+   optimality within a node budget (60 000) and a time limit (150 ms per step; `exact` says
+   whether it finished). Measured (3 Dec, this machine): all steps of M3's 10-, 15- and 25-prompt
+   cases equal the exact MILP solution (tree, action, moves, J); 300 random steps of up to 5
+   prompts all optimal against brute force; the local search alone misses 2 of 90 random
+   6-prompt steps (worst gap 0.26 in J); at 50 prompts (synthetic, noisy oracle) a 4 s search with
+   50× the budget found nothing better in 150 steps. Runtime per step: 25 prompts max 20 ms
+   (median 6), 50 prompts max ~110 ms (median ~25).
+2. **Ties** (M3 leaves them to the solver): fewer moved prompts, then the older prompt in the
+   earlier slot. M3's own greedy run has one tie (25 prompts, step 24); our IP steps have none.
+3. **The judge is an LLM** (M3 only specified it, docs/PLAN.md l.394-406, and ran an oracle):
+   `ai/prompts/tree.ts`, schema `ai/schemas/tree.ts`, routed by the backend to the analysis model
+   like `analyze`. Made precise: every step of the 1..5 scale, including 2 ("loosely related; the
+   lowest score at which it may still hang under p"), because M3's scale defined 1 as "unrelated
+   or broader", exactly what τ forbids, and left 2 undefined. Existing prompts are named n1, n2,
+   … in a fixed shuffle (M3: "shuffled with a fixed seed"); texts are cut (new prompt 600, others
+   160 characters); **the new prompt also gets the end of the tutor's reply before it** (400
+   characters), so "why?" or an answer to the tutor's question can be judged; earlier prompts get
+   none. A prompt the answer leaves out counts as 1. Not done: M3's cache by hash, temperature 0
+   (the API rejects it, ADR-3 notes). **The prompt has not been run against a real model yet.**
+4. **Names** (M3 has no rule): a noun phrase of 1–5 words, sentence case, at most 34 characters,
+   never generic ("Side question(s)", "Other", "Follow-up", "Question", "Answer", …), unique in the
+   chat (a word of the prompt, else "(2)"); a generic or empty title is replaced by the prompt's
+   content words, a bare follow-up by the tutor's last words or "Why: <parent>" (`lib/m3/names.ts`).
+   The legacy concept trees' fallback branch is named after its leaves ("Dropout & loss
+   function") instead of "Side questions"; stored data is unchanged.
+5. **Small talk** ("thanks", "ok") may be marked `node: false` by the judge and is not a node.
+6. **`full` is visible**: under the tree, "not placed: tree full · <title>" (M3: not shown).
+7. **Judge failure**: never a placement without a judgement. Two tries; then the prompt is
+   marked `failed`, nothing after it is placed, and it is tried first when the next prompt is
+   sent (or with *retry* under the tree).
+8. **Revisits** (M3: from a click log, never built): opening a prompt from the tree, outline,
+   forest or a leaf's list counts once per 30 s, not for the chat's newest prompt; it takes effect
+   at the next prompt, as in M3. w = f never decays (as in M3).
+9. **Per chat, not per session**; a chat's template is fixed by its first prompt.
+
+**Consequences.** One more model call per prompt (the analysis model). Its size, from the
+browser check: about 600 tokens of instructions plus about 25 per earlier prompt in (2 529
+characters at 24 earlier prompts), about 20 per earlier prompt out (two scores each), plus the
+model's thinking. The tree no longer groups by concept: two chats about the
+same thing grow separate trees, joined by roots through shared concepts. M3's own caveats carry
+over (SPEC §5): scores are write-once and myopic, siblings are not scored against each other, μ
+0.3 sits near the first repair threshold, and its 1.00 accuracy came from an oracle. ADR-9's
+organisation policies are unchanged (not built).
+
 ## 4. API contract (backend ↔ frontend)
 
 All routes under `/api`, JSON, `Authorization: Bearer <token>` except `session` and `health`.
@@ -1093,6 +1186,17 @@ network error with retry, and the budget limit shows a friendly message.
 same concept mentioned in two chats is **one** concept (one leaf, two refs); pushing a tree past
 the thresholds splits it without losing a leaf or a ref; eval agreement ≥ 70 % on
 message mode (tune prompts until it is, or report honestly).
+
+*3 Dec 2026, M3 trees (ADR-18, branch `hci/m3-trees`):* built: the tree structure of new prompts
+is our M3 (`lib/m3/`: template, `place()` solver, names, the `tree` judge for arbor / own /
+scripted, the per-chat queue, persistence on the message, projection, fold variant, revisits,
+events), with M3's fixtures as tests (`research/m3-tree/`). Checked in a browser (demo, and live
+mode against faked `/api` routes answering the judge with M3's oracle: the 25-prompt session
+reproduces M3's restructures at steps 5, 17, 21 and its final tree, revisits counted from clicks).
+Open: the judge prompt against a real model (not run; cost: one analysis-model call per prompt),
+a validation of real judge scores against hand labels (M3's Phase 6 plan: Spearman, best-parent
+agreement), whether the study uses `implementation` or `fold`, and the split / planner items
+above, which now concern only the concept trees of older messages.
 
 ### M5 Mastery (BKT) and study mode (FE, Nov 28–Dec 4) ⇢ M4
 - [ ] `lib/bkt.ts` (ADR-7) plus tests (hand-computed sequences, replay = incremental, overrides);
