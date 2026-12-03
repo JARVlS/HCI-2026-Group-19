@@ -1036,6 +1036,24 @@ body {
 .a-tree-scroll .at-wrap {
   padding: 8px 0 10px;
 }
+/* The active chat's prompts that are not in its tree (M3 trees, ADR-18) */
+.a-unplaced {
+  flex: none;
+  padding: 0 0 6px;
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+.a-unplaced p {
+  margin: 0;
+}
+.a-unplaced-item {
+  color: var(--text-2);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.a-unplaced-item:hover {
+  color: var(--text);
+}
 .a-tree-foot {
   flex: none;
   padding: 6px 0 8px;
@@ -2041,9 +2059,27 @@ body {
   align-items: baseline;
   gap: 0.5ch;
   min-width: 0;
-  overflow: hidden;
   white-space: nowrap;
+}
+/* A long tree title gives way; the arrows and the count keep their room. */
+.a-tree-switch {
+  flex: none;
+  justify-content: flex-start;
+  color: var(--text-2);
+}
+.a-switch-title {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
+}
+.a-tree-head {
+  gap: 1ch;
+}
+.a-tree-head > :first-child,
+.a-tree-head > .a-radios,
+.a-switch > :not(.a-switch-title) {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* ───────────── Chats and revisits (M2) ───────────── */

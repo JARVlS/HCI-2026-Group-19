@@ -48,7 +48,8 @@ describe('turn: success', () => {
     const { s } = setup();
     await s.send('I think momentum helps gradient descent');
     const t = types(s);
-    expect(t.filter((x) => x !== 'analysisDone')).toEqual(['user', 'assistantStart', 'stream', 'stream', 'assistantDone']);
+    // (The tree actions of ADR-18 run beside the turn: `lib/m3/placer.test.ts`.)
+    expect(t.filter((x) => x !== 'analysisDone' && !x.startsWith('tree'))).toEqual(['user', 'assistantStart', 'stream', 'stream', 'assistantDone']);
     // The analysis lands once the reply has started, so leaves grow as the answer appears.
     expect(t.indexOf('analysisDone')).toBeGreaterThan(t.indexOf('assistantStart'));
 

@@ -4,7 +4,8 @@ import { ANALYZE_SYSTEM, analyzeMessage } from '../prompts/analyze';
 import { chatMessages, chatSystem } from '../prompts/chat';
 import { scaleScore, scorePrompt } from '../prompts/score';
 import { QUIZ_SYSTEM, quizMessage, SUGGEST_SYSTEM, suggestMessage } from '../prompts/squirrel';
-import type { AnalyzeInput, ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, QuizInput, ScoreInput, ScoreResult, SuggestInput } from '../provider';
+import { treeCall } from '../prompts/tree';
+import type { AnalyzeInput, ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, QuizInput, ScoreInput, ScoreResult, SuggestInput, TreeJudgeInput } from '../provider';
 import { ProviderError } from '../provider';
 import { QUIZ_SCHEMA, SUGGEST_SCHEMA, toQuizCard, toSuggestions } from '../schemas/squirrel';
 import { TURN_ANALYSIS_SCHEMA, toTurnAnalysis } from '../schemas/turnAnalysis';
@@ -39,7 +40,7 @@ export function toProviderError(e: unknown, signal?: AbortSignal): ProviderError
 /** One structured task as every LLM provider asks it: prompt, schema, and how the answer is read. */
 export interface TaskCall<T> {
   /** The backend's task name. */
-  backendTask: 'analyze' | 'quiz';
+  backendTask: 'analyze' | 'tree' | 'quiz';
   /** A short name for the schema (the OpenAI format requires one). */
   name: string;
   system: string;
@@ -61,6 +62,11 @@ export function jsonCall<K extends JsonTask>(task: K, input: JsonTasks[K]['input
         schema: TURN_ANALYSIS_SCHEMA,
         read: (raw) => toTurnAnalysis(raw, { hasSubject: Boolean(i.subjectId) }),
       });
+    }
+    // The tree judge (ADR-18): routed by the backend to the analysis model.
+    case 'tree': {
+      const t = treeCall(input as TreeJudgeInput);
+      return call({ backendTask: 'tree', name: 'tree_judgement', system: t.system, user: t.user, schema: t.schema, read: (raw) => t.read(raw) });
     }
     case 'suggest':
       return call({ backendTask: 'quiz', name: 'squirrel_ideas', system: SUGGEST_SYSTEM, user: suggestMessage(input as SuggestInput), schema: SUGGEST_SCHEMA, read: toSuggestions });

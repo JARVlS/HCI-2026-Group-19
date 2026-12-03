@@ -1,8 +1,9 @@
 import { DEMO_MODEL, demoRating } from '../../data/demoRatings';
 import { demoQuizCard, demoSuggestions } from '../../data/demoSquirrel';
 import { CONCEPT_BY_ID, LIVE_TREE } from '../../data/scenario';
+import { scriptedJudge } from '../../lib/m3/scriptedJudge';
 import { MODE_SCORE, thinkingMode } from '../../lib/modes';
-import type { AnalyzeInput, ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, QuizInput, ScoreInput, ScoreResult, SuggestInput, TurnContext } from '../provider';
+import type { AnalyzeInput, ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, QuizInput, ScoreInput, ScoreResult, SuggestInput, TreeJudgeInput, TurnContext } from '../provider';
 import { ProviderError, sleep } from '../provider';
 import type { TurnAnalysis } from '../schemas/turnAnalysis';
 import { gradeQuizAnswer, looksLikeQuizAnswer, respond } from './engine';
@@ -54,6 +55,8 @@ export class ScriptedProvider implements Provider {
   async json<K extends JsonTask>(task: K, input: JsonTasks[K]['input'], signal: AbortSignal): Promise<JsonTasks[K]['output']> {
     if (signal.aborted) throw new DOMException('aborted', 'AbortError');
     type Out = JsonTasks[K]['output'];
+    // The tree judge: oracle scores for the demo's and M3's scripted prompts, word overlap otherwise (ADR-18).
+    if (task === 'tree') return scriptedJudge(input as TreeJudgeInput) as Out;
     // The squirrel's ideas and questions are fixtures too (`data/demoSquirrel.ts`), labelled as such.
     if (task === 'suggest') return demoSuggestions((input as SuggestInput).recent) as Out;
     if (task === 'quiz') {

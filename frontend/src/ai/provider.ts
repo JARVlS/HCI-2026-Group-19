@@ -1,6 +1,7 @@
 import type { Id, Mode, ProviderKind } from '../lib/domain';
 import type { NudgeLevel } from '../lib/types';
 import type { QuizCard, Suggestions } from './schemas/squirrel';
+import type { TreeJudgement } from './schemas/tree';
 import type { TurnAnalysis } from './schemas/turnAnalysis';
 
 /**
@@ -16,7 +17,7 @@ export interface Provider {
   label: string;
   /** Stream an assistant reply. Resolves when the reply is complete; rejects on error or abort. */
   chat(req: ChatRequest, onDelta: (text: string) => void, signal: AbortSignal): Promise<ChatResult>;
-  /** Structured output for one task (`analyze`; the squirrel's `suggest` and `quiz`; M4 adds `tree`). */
+  /** Structured output for one task: `analyze` (M1), `tree` (ADR-18), the squirrel's `suggest` and `quiz`. */
   json<K extends JsonTask>(task: K, input: JsonTasks[K]['input'], signal: AbortSignal): Promise<JsonTasks[K]['output']>;
   /**
    * A rating by a fast model, G-Eval style: the model answers with one digit of a scale, and the
@@ -94,11 +95,23 @@ export interface QuizInput {
   context: { role: 'user' | 'assistant'; text: string }[];
 }
 
+/** Input of the `tree` task (ADR-18): name a new prompt and score its fit next to the chat's prompts. */
+export interface TreeJudgeInput {
+  conversationId: Id;
+  /** The new prompt. */
+  prompt: { id: Id; text: string };
+  /** The end of the tutor's reply right before the new prompt (a "why?" needs it), or null. */
+  before: string | null;
+  /** The prompts already in the chat's tree: id, title, text. */
+  nodes: { id: Id; title: string; text: string }[];
+}
+
 export interface JsonTasks {
   analyze: { input: AnalyzeInput; output: TurnAnalysis };
   /** Both go to the backend as task `quiz` (a weak model; prompts in `prompts/squirrel.ts`). */
   suggest: { input: SuggestInput; output: Suggestions };
   quiz: { input: QuizInput; output: QuizCard };
+  tree: { input: TreeJudgeInput; output: TreeJudgement };
 }
 
 /** The questions `score` answers. */

@@ -13,6 +13,8 @@ import { scoreFnOf } from './draftScore';
 import { cut, eventsOf, type EventEnv, type UsageEvent } from './events';
 import { createLive, type Backend, type Live } from './live';
 import { locate } from './locate';
+import { isPlaced } from './m3/node';
+import { schedulePlacing, waiting } from './m3/placer';
 import { projectForest } from './project';
 import { CHAT, initialView, routeOf, sameView, type NavVia, type View } from './nav';
 import { watchUsage } from './pageEvents';
@@ -309,6 +311,12 @@ export function createApp(opts: AppOptions) {
     });
   };
   const deps = (): TurnDeps => ({ provider: provider(), dispatch: store.dispatch, getState: store.getState, newId, now });
+  /** M3 trees (ADR-18): a chat's prompts left waiting (a reload while placing, a failed judge) are placed when it opens. */
+  const resumePlacing = () => {
+    const s = store.getState();
+    const id = s.session.activeConversationId;
+    if (waiting(s.domain.messagesByConv[id] ?? []).length) void schedulePlacing(deps(), id);
+  };
 
   const showDemo = (empty: boolean) => {
     store.dispatch({ type: 'hydrate', ...demoWorld(empty) });
@@ -400,6 +408,7 @@ export function createApp(opts: AppOptions) {
       show(CHAT);
     }
     if (isLive()) await live.loadMessages(id);
+    resumePlacing();
     const after = store.getState();
     if (!messageId || after.session.activeConversationId !== id || after.session.chatLoad[id]) return;
     if (after.domain.messagesByConv[id]?.some((m) => m.id === messageId)) jumpTo(messageId);
@@ -427,7 +436,7 @@ export function createApp(opts: AppOptions) {
     start(): () => void {
       if (isLive()) {
         log.start();
-        void live.boot();
+        void live.boot().then(resumePlacing);
       }
       if (!opts.page) return () => {};
       const unwatch = [
@@ -553,6 +562,26 @@ export function createApp(opts: AppOptions) {
       const s = store.getState();
       if (typeof s.session.boot === 'object') void live.boot();
       else void live.loadMessages(s.session.activeConversationId);
+    },
+
+    /** The M3 trees (ADR-18): place the active chat's prompts that wait (after a failed judge). */
+    retryPlacing() {
+      void schedulePlacing(deps(), store.getState().session.activeConversationId);
+    },
+
+    /**
+     * The student opened a prompt from a tree, outline or the forest: M3's revisit (it makes the
+     * prompt cheaper to reach and costlier to move from the next prompt on). Not the chat's newest
+     * prompt (that is what they are reading anyway); debounced in the reducer.
+     */
+    revisit(messageId: Id) {
+      const s = store.getState();
+      for (const list of Object.values(s.domain.messagesByConv)) {
+        const placed = list.filter(isPlaced);
+        if (!placed.some((m) => m.id === messageId)) continue;
+        if (placed.at(-1)?.id !== messageId) store.dispatch({ type: 'treeRevisit', messageId, at: now() });
+        return;
+      }
     },
 
     renameChat(title: string) {

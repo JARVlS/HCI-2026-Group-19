@@ -5,6 +5,7 @@
  * `TreeData` / `Branch` / `Leaf` in `types.ts` stay the render contract the designs consume; from M1
  * on they are computed from these entities by pure selectors (`lib/project.ts`), never stored.
  */
+import type { PromptNode } from './m3/node';
 import type { ChatMessage, Evidence, Mode } from './types';
 
 export type { Evidence, Mode };
@@ -66,6 +67,8 @@ export interface Message extends ChatMessage {
   provider?: ProviderKind;
   model?: string;
   analysis?: 'pending' | 'done' | 'failed';
+  /** User messages sent since the M3 trees (ADR-18): the prompt's node in its chat's tree. */
+  tree?: PromptNode;
 }
 
 /** THE core record: how independently the student handled ONE concept in ONE message. */

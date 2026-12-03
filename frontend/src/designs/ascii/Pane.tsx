@@ -9,6 +9,7 @@ import type { Concept, Id, Message } from '../../lib/domain';
 import { useStore } from '../../lib/store';
 import { useAccount } from '../../Welcome';
 import type { Mode, NudgeLevel, ProviderChoice, Theme } from '../../lib/types';
+import { treeNodes } from '../../lib/project';
 import { AsciiTreeView } from '../../shared/AsciiTreeView';
 import { useLeafJump } from './Chats';
 import { Ideas } from './Ideas';
@@ -175,7 +176,7 @@ interface Tip {
 function useTips(): Tip[] {
   const { activeTree, squirrel, navigate } = useStore();
   const { days, setDays } = useUi();
-  const leaves = activeTree.branches.flatMap((b) => b.leaves);
+  const leaves = treeNodes(activeTree);
   const weakest = [...leaves].sort((a, b) => a.score - b.score)[0];
   const tips: Tip[] = [];
   if (weakest && weakest.score < 1) {
@@ -271,20 +272,15 @@ function TreeSection() {
   const jump = useLeafJump();
   const wrap = useRef<HTMLDivElement>(null);
   const highlight = useMemo(() => new Set(state.ui.highlight), [state.ui.highlight]);
-  const messageOf = useMemo(
-    () => new Map(activeTree.branches.flatMap((b) => b.leaves.map((l) => [l.id, l.messageId] as const))),
-    [activeTree],
-  );
+  const messageOf = useMemo(() => new Map(treeNodes(activeTree).map((l) => [l.id, l.messageId] as const)), [activeTree]);
   // The pane's tree counts as just seen: only the scrubber ages it. Quiz reviews set how fast.
   const keep = useMemo(() => {
     const now = Date.now();
     return new Map(
-      activeTree.branches.flatMap((b) =>
-        b.leaves.map((l) => {
-          const leaf = { score: l.score, visits: l.count ?? 1, touchedAt: l.refs?.at(-1)?.at };
-          return [l.id, keptShare(leaf, { idleDays: 0, ahead: days, review: reviews.get(l.id), now })] as const;
-        }),
-      ),
+      treeNodes(activeTree).map((l) => {
+        const leaf = { score: l.score, visits: l.count ?? 1, touchedAt: l.refs?.at(-1)?.at };
+        return [l.id, keptShare(leaf, { idleDays: 0, ahead: days, review: reviews.get(l.id), now })] as const;
+      }),
     );
   }, [activeTree, days, reviews]);
 
@@ -310,7 +306,6 @@ function TreeSection() {
     <section className="a-tree" aria-label="Knowledge tree">
       <p className="a-row a-tree-head">
         <span>knowledge tree</span>
-        {activeTrees.length > 1 && <TreeSwitcher />}
         <Radios
           label="Tree view"
           value={view}
@@ -321,6 +316,12 @@ function TreeSection() {
           ]}
         />
       </p>
+      {/* A chat with several trees (M3: one per root prompt): its own line, so long titles fit. */}
+      {activeTrees.length > 1 && (
+        <p className="a-row a-tree-switch">
+          <TreeSwitcher />
+        </p>
+      )}
       <div className="a-tree-scroll" ref={wrap}>
         <AsciiTreeView
           tree={activeTree}
@@ -340,6 +341,7 @@ function TreeSection() {
             }
           }}
         />
+        <NotPlaced />
       </div>
       <footer className="a-tree-foot">
         <Scrubber days={days} setDays={setDays} />
@@ -356,6 +358,52 @@ function TreeSection() {
   );
 }
 
+/**
+ * The active chat's prompts that are not in its tree (ADR-18): on their way ("placing"), a failed
+ * judge (with retry), or left out because the tree is full. Quiet, under the tree; nothing is lost.
+ */
+function NotPlaced() {
+  const { unplaced, retryPlacing, jumpTo } = useStore();
+  if (!unplaced.length) return null;
+  const full = unplaced.filter((m) => m.tree.status === 'full');
+  const failed = unplaced.filter((m) => m.tree.status === 'failed');
+  const placing = unplaced.filter((m) => m.tree.status === 'placing');
+  const name = (m: (typeof unplaced)[number]) => lower(m.tree.title ?? m.text.slice(0, 30));
+  const items = (ms: typeof unplaced) =>
+    ms.map((m, i) => (
+      <span key={m.id}>
+        {i > 0 && <span className="a-dim"> · </span>}
+        <button className="a-unplaced-item" onClick={() => jumpTo(m.id)} title="jump to the prompt">
+          {name(m)}
+        </button>
+      </span>
+    ));
+  return (
+    <div className="a-unplaced" aria-live="polite">
+      {placing.length > 0 && (
+        <p className="a-dim">
+          placing {placing.length} prompt{placing.length === 1 ? '' : 's'} in the tree…
+        </p>
+      )}
+      {failed.length > 0 && (
+        <p>
+          <span className="a-dim">not placed: the tree judge failed · </span>
+          {items(failed)}{' '}
+          <button className="a-btn" onClick={retryPlacing}>
+            retry
+          </button>
+        </p>
+      )}
+      {full.length > 0 && (
+        <p>
+          <span className="a-dim">not placed: tree full · </span>
+          {items(full)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** When a chat grew several trees: step through them (most recent first). */
 function TreeSwitcher() {
   const { dispatch, activeTree, activeTrees } = useStore();
@@ -366,8 +414,11 @@ function TreeSwitcher() {
       <button className="a-icon" onClick={() => go(-1)} aria-label="Previous tree">
         ‹
       </button>
-      <span title={activeTree.title}>
-        {lower(activeTree.title)} <span className="a-dim">{i + 1}/{activeTrees.length}</span>
+      <span className="a-switch-title" title={activeTree.title}>
+        {lower(activeTree.title)}
+      </span>
+      <span className="a-dim">
+        {i + 1}/{activeTrees.length}
       </span>
       <button className="a-icon" onClick={() => go(1)} aria-label="Next tree">
         ›

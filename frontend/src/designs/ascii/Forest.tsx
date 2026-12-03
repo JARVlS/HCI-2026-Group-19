@@ -8,8 +8,9 @@ import { FALLEN, ageDays, eroded, hash01, keptShare } from '../../lib/retention'
 import { useStore } from '../../lib/store';
 import { shortDate } from '../../lib/time';
 import type { TreeData } from '../../lib/types';
+import { isM3Tree } from '../../lib/m3/project';
 import { AsciiTreeView } from '../../shared/AsciiTreeView';
-import { useLeafJump } from './Chats';
+import { useAllChats, useLeafJump } from './Chats';
 import { Scrubber } from './Pane';
 import { G, K, Radios, lower, typing, useSettled, useUi } from './ui';
 
@@ -49,6 +50,14 @@ interface TreeInfo {
   roots: Map<string, Root[]>;
 }
 
+/** "12 concepts", "25 prompts" or both: concept trees count leaves, M3 trees (ADR-18) prompts. */
+function nodeCount(infos: TreeInfo[]): string {
+  const concepts = infos.filter((i) => !i.tree.root).reduce((n, i) => n + i.leaves.length, 0);
+  const prompts = infos.filter((i) => i.tree.root).reduce((n, i) => n + i.leaves.length, 0);
+  const part = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  return [concepts || !prompts ? part(concepts, 'concept') : '', prompts ? part(prompts, 'prompt') : ''].filter(Boolean).join(' · ');
+}
+
 function useForestData(days: number) {
   const { forestTrees, roots, reviews } = useStore();
   return useMemo(() => {
@@ -56,17 +65,20 @@ function useForestData(days: number) {
     const infos: TreeInfo[] = forestTrees.map((tree) => {
       const live = Boolean(tree.live);
       const idleDays = live ? 0 : ageDays(tree.updatedAt, now);
-      const leaves = tree.branches.flatMap((b) =>
-        b.leaves.map((l) => ({
-          id: l.id,
-          label: l.label,
-          score: l.score,
-          count: l.count ?? 1,
-          keep: keptShare({ score: l.score, visits: l.count ?? 1, touchedAt: l.refs?.at(-1)?.at }, { idleDays, ahead: days, review: reviews.get(l.id), now }),
-          messageId: l.messageId,
-          branch: b.label,
-        })),
-      );
+      // Every node: a concept tree's leaves; an M3 tree's prompts, root and branches included (ADR-18).
+      const nodes = [
+        ...(tree.root ? [{ l: tree.root, branch: tree.title }] : []),
+        ...tree.branches.flatMap((b) => [...(b.node ? [{ l: b.node, branch: tree.title }] : []), ...b.leaves.map((l) => ({ l, branch: b.label }))]),
+      ];
+      const leaves = nodes.map(({ l, branch }) => ({
+        id: l.id,
+        label: l.label,
+        score: l.score,
+        count: l.count ?? 1,
+        keep: keptShare({ score: l.score, visits: l.count ?? 1, touchedAt: l.refs?.at(-1)?.at }, { idleDays, ahead: days, review: reviews.get(l.id), now }),
+        messageId: l.messageId,
+        branch,
+      }));
       return {
         tree,
         live,
@@ -84,6 +96,7 @@ function useForestData(days: number) {
 
 export function Forest() {
   const { state, activeTree, groves, track, back } = useStore();
+  useAllChats(true);
   const { days, setDays, refs } = useUi();
   const { infos, byId } = useForestData(days);
   const asked = forestFocus(state);
@@ -231,7 +244,7 @@ export function Forest() {
         {level === 'forest' ? (
           <>
             <span className="a-dim">
-              {infos.length} chats · {groves.length} groves · {all.length} concepts · {pct(mean(all.map((l) => l.score)))}% your thinking
+              {infos.length} tree{infos.length === 1 ? '' : 's'} · {groves.length} grove{groves.length === 1 ? '' : 's'} · {nodeCount(infos)} · {pct(mean(all.map((l) => l.score)))}% your thinking
             </span>
             <label className="a-search">
               <span className="a-dim">search ›</span>
@@ -257,7 +270,7 @@ export function Forest() {
           </>
         ) : (
           <span className="a-dim">
-            <G score={focused.score} /> {pct(focused.score)}% your thinking · {focused.leaves.length} concepts ·{' '}
+            <G score={focused.score} /> {pct(focused.score)}% your thinking · {nodeCount([focused])} ·{' '}
             {focused.live ? 'this chat' : `last opened ${lower(shortDate(focused.tree.updatedAt))}`}
           </span>
         )}
@@ -484,7 +497,7 @@ function MiniTree({
       onFocus={() => onHover(tree.id)}
       onBlur={() => onHover(null)}
       onClick={() => onOpen(tree.id)}
-      aria-label={`${tree.title}: ${leaves.length} concepts, ${pct(info.score)}% your thinking, ${info.fallen} likely forgotten. Zoom in`}
+      aria-label={`${tree.title}: ${nodeCount([info])}, ${pct(info.score)}% your thinking, ${info.fallen} likely forgotten. Zoom in`}
     >
       {leaves.slice(0, slots.length).map((l, i) => {
         const fallen = l.keep < FALLEN;
@@ -528,7 +541,7 @@ function TreeCard({ info, flip }: { info: TreeInfo; flip: boolean }) {
   });
   const lines = [
     `${MODE_META[scoreToMode(info.score)].label.toLowerCase()} · ${pct(info.score)}%`,
-    `${info.leaves.length} concepts${info.fading ? ` · ${info.fading} fading` : ''}${info.fallen ? ` · ${info.fallen} fallen` : ''}`,
+    `${nodeCount([info])}${info.fading ? ` · ${info.fading} fading` : ''}${info.fallen ? ` · ${info.fallen} fallen` : ''}`,
     ...(roots.length ? ['roots', ...roots] : ['no shared roots yet']),
     '↵ zoom in',
   ];
@@ -731,7 +744,7 @@ function GrownIn({ treeId }: { treeId: string }) {
               {c.id === active && <span className="a-dim"> · open now</span>}
             </button>
             <span className="a-dim">
-              {c.scores.length} {c.scores.length === 1 ? 'leaf' : 'leaves'} · {lower(shortDate(c.lastAt))}
+              {c.scores.length} {isM3Tree(treeId) ? (c.scores.length === 1 ? 'prompt' : 'prompts') : c.scores.length === 1 ? 'leaf' : 'leaves'} · {lower(shortDate(c.lastAt))}
             </span>
           </li>
         ))}

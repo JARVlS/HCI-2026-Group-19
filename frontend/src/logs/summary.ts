@@ -82,6 +82,19 @@ const DESCRIBE: { [T in EventType]: (p: PayloadOf<T>) => Summary } = {
   chat_open: (p) => s(join(quote(p.title))),
   chat_rename: (p) => s(`${quote(p.from) ?? '(no title)'} → ${quote(p.title) ?? '?'}`),
   tree_created: (p) => s(join(quote(p.title), count(p.leaves, 'leaf', 'leaves'), p.splitFrom && `split from ${word(p.splitFrom)}`)),
+  tree_placed: (p) =>
+    s(
+      join(
+        p.action,
+        quote(p.title),
+        p.parent ? `under ${quote(p.parent)}` : null,
+        p.slot,
+        isNum(p.moves) && p.moves > 0 ? `moved ${labels(p.moved) ?? count(p.moves, 'prompt')}` : null,
+        p.exact === false ? 'not proven optimal' : null,
+      ),
+    ),
+  tree_judge_failed: (p) => s(join(count(p.tries, 'try', 'tries'))),
+  tree_revisit: (p) => s(join(quote(p.title), count(p.revisits, 'revisit'))),
   draft_fill: (p) => s(join(count(p.chars, 'char')), ['text', p.text]),
   message_jump: (p) => s(join(p.messageId)),
   toast: (p) => s(join(quote(p.text))),

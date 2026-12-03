@@ -1,0 +1,89 @@
+# A 15-prompt version of data/ideal_tree.yaml (same prompts, ids kept for
+# cross-reference, so they are not consecutive). Arrival order keeps the
+# relative order of the 25-prompt session.
+#
+# Kept: both restructure situations of the full session
+#   - p05 arrives after its follow-up p01 (child before parent)
+#   - p12 arrives before its parent p17 while p08 is full (slot pressure)
+# Trees: A backpropagation (5 prompts), B optimizers (4), C overfitting (6).
+
+session: nn_exercise_sheet_15
+template: {R: 4, b: 3, D: 3}
+
+trees:
+  - id: p05
+    text: "What is backpropagation and why do we need it to train a neural network?"
+    title: "Backpropagation"
+    children:
+      - id: p01
+        text: "How does the chain rule apply in backprop?"
+        title: "Chain rule in backprop"
+        children:
+          - id: p06
+            text: "Can you walk through the chain rule for a 2-layer network with a sigmoid output and squared-error loss, step by step?"
+            title: "Chain rule: 2-layer example"
+      - id: p07
+        text: "Why do my gradients vanish in a deep network with sigmoid activations?"
+        title: "Vanishing gradients"
+      - id: p13
+        text: "How do I check my backprop implementation with gradient checking?"
+        title: "Gradient checking"
+
+  - id: p02
+    text: "How do the optimizers SGD, SGD with momentum and Adam differ?"
+    title: "Optimizers: SGD, momentum, Adam"
+    children:
+      - id: p03
+        text: "Should I use Adam or plain SGD for the exercise network?"
+        title: "Adam vs. SGD"
+      - id: p04
+        text: "How do I choose a good learning rate?"
+        title: "Choosing the learning rate"
+        children:
+          - id: p10
+            text: "Why does my loss become NaN when I increase the learning rate?"
+            title: "Loss becomes NaN"
+
+  - id: p08
+    text: "My training loss keeps falling but the validation accuracy gets worse. Is the network overfitting?"
+    title: "Overfitting"
+    children:
+      - id: p09
+        text: "How does dropout reduce overfitting?"
+        title: "Dropout"
+      - id: p11
+        text: "How does L2 regularization (weight decay) work?"
+        title: "L2 regularization"
+      - id: p17
+        text: "How do I implement early stopping with a validation set?"
+        title: "Early stopping"
+        children:
+          - id: p12
+            text: "How many epochs of patience should early stopping wait?"
+            title: "Early-stopping patience"
+          - id: p24
+            text: "How large should the validation split be?"
+            title: "Validation split size"
+
+arrival_order:
+  - {id: p01, expect: new_tree,    note: "specific follow-up first; its parent question p05 comes later"}
+  - {id: p02, expect: new_tree,    note: "second topic opens"}
+  - {id: p03, expect: branch,      note: "under p02"}
+  - {id: p04, expect: branch,      note: "under p02"}
+  - {id: p05, expect: restructure, note: "the parent question of p01 arrives: p01 belongs under p05"}
+  - {id: p06, expect: branch,      note: "deep follow-up under p01 (depth 3); revisited twice"}
+  - {id: p07, expect: branch,      note: "under p05"}
+  - {id: p08, expect: new_tree,    note: "third topic opens"}
+  - {id: p09, expect: branch,      note: "under p08"}
+  - {id: p10, expect: branch,      note: "under p04 (depth 3); revisited once"}
+  - {id: p11, expect: branch,      note: "under p08"}
+  - {id: p12, expect: branch,      note: "follow-up of early stopping before p17 exists; best spot is under p08, which then has b = 3 children"}
+  - {id: p13, expect: branch,      note: "under p05; p05 reaches b = 3 children"}
+  - {id: p17, expect: restructure, note: "slot pressure: p08 is full; p17 should take p12's slot and p12 move under p17"}
+  - {id: p24, expect: branch,      note: "under p17 (depth 3)"}
+
+# A revisit at step t happens just before prompt t arrives.
+revisits:
+  - {step: 9,  prompt: p06}
+  - {step: 12, prompt: p06}
+  - {step: 14, prompt: p10}

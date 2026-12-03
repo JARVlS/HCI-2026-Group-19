@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { prefersReducedMotion } from '../../lib/hooks';
+import { brushIds } from '../../lib/m3/project';
+import { treeNodes } from '../../lib/project';
 import { useStore } from '../../lib/store';
 import { useUi } from './ui';
 
@@ -113,7 +115,7 @@ export function Links() {
       setCells([]);
       return;
     }
-    const scoreOf = new Map(activeTree.branches.flatMap((b) => b.leaves.map((l) => [l.id, l.score] as const)));
+    const scoreOf = new Map(treeNodes(activeTree).map((l) => [l.id, l.score] as const));
     const colorOf = (leaf: string) => ((scoreOf.get(leaf) ?? 0) > 0 ? 'var(--you)' : 'var(--ai)');
     let raf = 0;
 
@@ -152,7 +154,8 @@ export function Links() {
         const m = messages.find((x) => x.id === link.id);
         const start = msgAt(link.id);
         if (!m || !start) return [];
-        for (const leaf of m.conceptIds) {
+        // An M3 prompt (or its reply) links to the prompt's node; older messages to their concepts.
+        for (const leaf of brushIds(m, messages)) {
           const lr = leafRow(leaf);
           if (lr === null) continue;
           paths.push({

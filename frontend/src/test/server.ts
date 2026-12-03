@@ -1,6 +1,7 @@
-import type { AnalyzeInput, Provider } from '../ai/provider';
+import type { AnalyzeInput, Provider, TreeJudgeInput } from '../ai/provider';
 import type { TurnAnalysis } from '../ai/schemas/turnAnalysis';
 import type { Message } from '../lib/domain';
+import { scriptedJudge } from '../lib/m3/scriptedJudge';
 import { createSession } from '../lib/session';
 import type { Kind } from '../lib/sync';
 import type { WireEvent } from '../lib/telemetry';
@@ -95,7 +96,8 @@ export function biologyProvider(): Provider {
       onDelta('a harmless copy.');
       return { text: 'Vaccines show the body a harmless copy.', model: 'fake' };
     },
-    async json(_task, raw) {
+    async json(task, raw) {
+      if (task === 'tree') return scriptedJudge(raw as TreeJudgeInput) as never;
       const input = raw as AnalyzeInput;
       const biology = input.graph.find((c) => c.kind === 'subject' && c.label === 'Biology');
       const analysis: TurnAnalysis = {

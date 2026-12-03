@@ -220,11 +220,38 @@ describe('eventsOf: a whole live turn', () => {
   it('turn_sent, reply_first, reply_done, then the analysis and the tree it grew (with its leaf count)', async () => {
     const { events, state } = await turn('I think vaccines train the immune system to react faster');
     const types = events.map((e) => e.type);
-    expect(types.filter((x) => x !== 'analysis_shown' && x !== 'tree_created')).toEqual(['turn_sent', 'reply_first', 'reply_done']);
+    expect(types.filter((x) => x !== 'analysis_shown' && x !== 'tree_created' && x !== 'tree_placed')).toEqual(['turn_sent', 'reply_first', 'reply_done']);
     expect(types.indexOf('tree_created')).toBe(types.indexOf('analysis_shown') + 1);
     const [tree] = state.domain.trees;
     expect(events.find((e) => e.type === 'analysis_shown')).toMatchObject({ payload: { mode: 'own', shown: 'own', judged: 1, newConcepts: 3, newTrees: 1 } });
     expect(events.find((e) => e.type === 'tree_created')).toEqual({ type: 'tree_created', conversationId: 'chat-1', payload: { treeId: tree.id, title: tree.title, splitFrom: null, leaves: 1 } });
+  });
+
+  it('tree_placed: the prompt took the first root slot of its chat (M3 trees, ADR-18)', async () => {
+    const { events, state } = await turn('I think vaccines train the immune system to react faster');
+    const user = state.domain.messagesByConv['chat-1'][0];
+    expect(events.filter((e) => e.type === 'tree_placed')).toEqual([
+      {
+        type: 'tree_placed',
+        conversationId: 'chat-1',
+        payload: { messageId: user.id, action: 'new_tree', title: user.tree!.title, slot: 'S1', parent: null, moves: 0, moved: [], exact: true, objective: expect.any(Number), root: user.tree!.root },
+      },
+    ]);
+  });
+
+  it('tree_revisit: once per counted revisit, with the count; tree_judge_failed and full/skip as tree_placed', () => {
+    const msg = (id: string, tree: Message['tree']): Message => ({ id, role: 'user', text: id, conceptIds: [], conversationId: 'c1', createdAt: '2026-12-03T10:00:00.000Z', tree });
+    const base = live();
+    const s0: State = {
+      ...base,
+      domain: { ...base.domain, conversations: { c1: { id: 'c1', title: 'x', subjectId: null, studyMode: false, createdAt: '', updatedAt: '' } }, messagesByConv: { c1: [msg('a', { status: 'placed', slot: 'S1', title: 'Dropout' }), msg('b', { status: 'placing' })] } },
+    };
+    const at = '2026-12-03T11:00:00.000Z';
+    expect(step(s0, { type: 'treeRevisit', messageId: 'a', at })).toEqual([{ type: 'tree_revisit', conversationId: 'c1', payload: { messageId: 'a', title: 'Dropout', revisits: 1 } }]);
+    const s1 = reducer(s0, { type: 'treeRevisit', messageId: 'a', at });
+    expect(step(s1, { type: 'treeRevisit', messageId: 'a', at: '2026-12-03T11:00:10.000Z' })).toEqual([]); // debounced
+    expect(step(s0, { type: 'treeNode', messageId: 'b', node: { status: 'failed', tries: 2 } })).toEqual([{ type: 'tree_judge_failed', conversationId: 'c1', payload: { messageId: 'b', tries: 2 } }]);
+    expect(step(s0, { type: 'treeNode', messageId: 'b', node: { status: 'full', title: 'Photosynthesis' } })).toMatchObject([{ type: 'tree_placed', payload: { action: 'full', title: 'Photosynthesis', slot: null } }]);
   });
 
   it('the texts are in the events: the message, the reply, the labels the turn was judged on and the reasons', async () => {

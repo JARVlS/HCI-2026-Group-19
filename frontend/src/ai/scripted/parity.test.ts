@@ -48,7 +48,10 @@ describe('scripted demo parity with the prototype', () => {
     await s.send('Write me a summary of everything so far');
 
     const got = norm(s);
-    expect({ ...got, reflectOn: got.reflectOn.slice(3) }).toEqual({ ...expected.demo, reflectOn: expected.demo.reflectOn.slice(3) });
+    // One deliberate change since the capture (ADR-18): the fallback branch is named after its
+    // leaves, never "Side questions".
+    const branches = expected.demo.branches.map((b) => (b.id === 'other' ? { ...b, label: 'Weather lisbon' } : b));
+    expect({ ...got, reflectOn: got.reflectOn.slice(3) }).toEqual({ ...expected.demo, branches, reflectOn: expected.demo.reflectOn.slice(3) });
     expect(s.state.session.turn.status).toBe('idle');
   });
 

@@ -114,7 +114,7 @@ export class OwnProvider implements Provider {
     const call: JsonCall<JsonTasks[K]['output']> = { name, system, user, schema, read: (raw) => read(raw) };
     const answer = await this.run(l.api, () => l.api.json(call, signal));
     // The squirrel's answers say which model wrote them.
-    return task === 'analyze' ? answer.value : { ...answer.value, model: answer.model };
+    return task === 'suggest' || task === 'quiz' ? { ...answer.value, model: answer.model } : answer.value;
   }
 
   /** None while scores are off: then turns keep the analysis's numbers (turn.ts). */

@@ -4,6 +4,9 @@ import { BRANCHES, CONCEPTS, CONCEPT_BY_ID, DEMO_PROMPTS, LIVE_TREE, SEED } from
 import type { Concept, ConceptAttempt, ConceptEdge, Conversation, Id, ISO, KnowledgeTree, Message, Mode } from '../../lib/domain';
 import { slugify } from '../../lib/graph';
 import { resolveEvidence } from '../../lib/evidence';
+import { defaultTemplate } from '../../lib/m3/node';
+import { placeAllSync } from '../../lib/m3/placer';
+import { scriptedJudge } from '../../lib/m3/scriptedJudge';
 import { MODE_SCORE, scoreToMode, thinkingMode } from '../../lib/modes';
 import { daysAgo } from '../../lib/time';
 
@@ -126,7 +129,8 @@ export function demoFixture({ now = Date.now(), empty = false }: FixtureOptions 
     edges: relatedEdges(concepts, trees, today),
     trees,
     conversations,
-    messagesByConv: { [active.id]: messages },
+    // The seed chat's prompts are already in its M3 tree (ADR-18), placed as the queue would.
+    messagesByConv: { [active.id]: placeAllSync(messages, scriptedJudge, defaultTemplate()) },
     attempts,
     activeConversationId: active.id,
     demoPrompts: [...DEMO_PROMPTS],

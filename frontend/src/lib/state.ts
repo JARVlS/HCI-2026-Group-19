@@ -3,6 +3,7 @@ import type { Concept, ConceptAttempt, ConceptEdge, Conversation, Id, ISO, Knowl
 import { slugify } from './graph';
 import { MODE_SCORE } from './modes';
 import { CHAT, stored, type View } from './nav';
+import { treeReducer, type TreeAction } from './m3/reduce';
 import { HeuristicPlanner, runPlanner } from './planner';
 import { scoredAttempt, scoredAttempts, scoredLabel } from './scores';
 import type { SquirrelOrigin } from './squirrelText';
@@ -121,7 +122,9 @@ export type Action =
   | { type: 'composer'; lens: Mode | null; nudge: boolean }
   | { type: 'flash'; id: string }
   | { type: 'onboarding'; open: boolean }
-  | { type: 'toast'; text: string };
+  | { type: 'toast'; text: string }
+  /** The M3 trees (ADR-18, `m3/reduce.ts`). */
+  | TreeAction;
 
 export const isBusy = (t: TurnState) => t.status === 'thinking' || t.status === 'streaming';
 
@@ -280,6 +283,10 @@ function domainReducer(d: DomainState, a: Action): DomainState {
         : d;
     case 'analysisDone':
       return applyAnalysis(d, a.patch);
+    case 'treeNode':
+    case 'treePlaced':
+    case 'treeRevisit':
+      return treeReducer(d, a);
     case 'analysisFailed':
       return mapMessages(d, a.conversationId, (m) => (m.id === a.userMessageId ? { ...m, analysis: 'failed' } : m));
     case 'score': {

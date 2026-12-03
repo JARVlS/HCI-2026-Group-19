@@ -4,6 +4,7 @@ import type { TurnAnalysis } from '../ai/schemas/turnAnalysis';
 import type { Id, ISO, Message } from './domain';
 import { resolveEvidence } from './evidence';
 import { mergeAnalysis } from './graph';
+import { placeInTree } from './m3/placer';
 import { treeOfConcept, treesOfConversation } from './links';
 import { subjectOf } from './planner';
 import { OTHER_BRANCH, projectForest } from './project';
@@ -104,6 +105,8 @@ export async function sendTurn(deps: TurnDeps, input: SendInput, signal: AbortSi
     provider: deps.provider.kind,
   };
   deps.dispatch({ type: 'user', msg: user, ...(input.squirrel && { squirrel: input.squirrel }) });
+  // The prompt's place in its chat's tree (ADR-18): judged and placed in send order, beside the reply.
+  void placeInTree(deps, user);
   await reply(deps, user, Boolean(input.veilDelegated), signal, input.rating);
 }
 

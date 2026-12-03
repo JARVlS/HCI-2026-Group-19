@@ -1,5 +1,6 @@
 import type { Id, ISO } from './domain';
 import { FALLEN, stabilityOf, type Review } from './retention';
+import { treeNodes } from './project';
 import type { TreeData } from './types';
 
 /*
@@ -27,11 +28,11 @@ export interface QuizItem {
   conversationId?: Id;
 }
 
-/** The one place that lists the quizzable things of a forest: every leaf, once. */
+/** The one place that lists the quizzable things of a forest: every node of every tree, once. */
 export function quizItems(forest: TreeData[]): QuizItem[] {
   const out = new Map<Id, QuizItem>();
   for (const tree of forest) {
-    for (const leaf of tree.branches.flatMap((b) => b.leaves)) {
+    for (const leaf of treeNodes(tree)) {
       const ref = leaf.refs?.at(-1);
       if (out.has(leaf.id) || !leaf.label.trim()) continue;
       out.set(leaf.id, {

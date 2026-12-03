@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useStore } from '../../lib/store';
 import { shortDate } from '../../lib/time';
-import type { Leaf } from '../../lib/types';
+import { findNode } from '../../lib/m3/project';
+import type { Leaf, TreeData } from '../../lib/types';
 import { G, K, lower, useUi } from './ui';
 
 /* ───────────────────────── Chats and revisits (IMPLEMENTATION_PLAN.md M2) ─────────────────────────
@@ -127,9 +128,22 @@ function Crown({ scores, title }: { scores: number[]; title: string }) {
 }
 
 /** The chat list (`c`, /chats). */
+/**
+ * Live mode loads a chat's messages when it is opened, but the M3 trees live on the messages
+ * (ADR-18): the forest and the chat list load every chat's messages, once per visit.
+ */
+export function useAllChats(on: boolean) {
+  const { state, loadChat } = useStore();
+  const ids = Object.keys(state.domain.conversations).join(' ');
+  useEffect(() => {
+    if (on) ids.split(' ').filter(Boolean).forEach(loadChat);
+  }, [on, ids, loadChat]);
+}
+
 export function ChatList() {
   const { state, chats, mode, openChat, newChat, back } = useStore();
   const close = useCallback(() => back(), [back]);
+  useAllChats(state.ui.view.kind === 'chats');
   if (state.ui.view.kind !== 'chats') return null;
   const items: Item[] = chats.flatMap((g) =>
     g.items.map((c) => ({
@@ -227,17 +241,15 @@ export function LeafRefs() {
   );
 }
 
-function findLeaf(trees: { branches: { leaves: Leaf[] }[] }[], id: string): Leaf | undefined {
-  for (const t of trees) for (const b of t.branches) for (const l of b.leaves) if (l.id === id) return l;
-  return undefined;
-}
+/** A leaf, or an M3 tree's prompt node (root or branch), by id. */
+const findLeaf = (trees: TreeData[], id: string): Leaf | undefined => findNode(trees, id);
 
 /**
  * Click or enter on a leaf: one message → open its chat at it; several → list them to pick one.
  * Used by the pane's tree and the forest's tree detail.
  */
 export function useLeafJump() {
-  const { forestTrees, openChat, state } = useStore();
+  const { forestTrees, openChat, state, revisit } = useStore();
   const { setRefs, paneAction } = useUi();
   const active = state.session.activeConversationId;
   return useCallback(
@@ -245,8 +257,10 @@ export function useLeafJump() {
       const refs = findLeaf(forestTrees, leafId)?.refs ?? [];
       if (refs.length > 1) return setRefs(leafId);
       paneAction('jump_to_message', leafId);
+      // An M3 prompt opened from a tree is a revisit (ADR-18); the store ignores anything else.
+      revisit(messageId);
       openChat(refs.find((r) => r.messageId === messageId)?.conversationId ?? active, messageId);
     },
-    [forestTrees, openChat, setRefs, paneAction, active],
+    [forestTrees, openChat, setRefs, paneAction, active, revisit],
   );
 }

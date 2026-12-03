@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { at, attempt, concept, graph, tree } from '../test/build';
 import type { ConceptEdge } from './domain';
-import { crossRoots, projectForest, projectTree } from './project';
+import { crossRoots, otherLabel, projectForest, projectTree } from './project';
 
 //  s (subject)
 //  └ r (tree root)
 //    ├ b1: c1, c2 ── c2a (grandchild, flattened onto b1)
 //    ├ b2: c3
-//    └ side (hangs on the root → "Side questions")
+//    └ side (hangs on the root → the fallback branch, named after its leaves)
 const concepts = graph(
   concept('s', null, 'subject'),
   concept('r', 's', 'topic', 'Root'),
@@ -36,8 +36,16 @@ describe('projectTree', () => {
       ['b1', ['c1', 'c2a']],
       ['other', ['side']],
     ]);
-    expect(d.branches.map((b) => b.label)).toEqual(['Branch two', 'Branch one', 'Side questions']);
+    // Never a generic "Side questions" (ADR-18): the fallback branch is named after what hangs on it.
+    expect(d.branches.map((b) => b.label)).toEqual(['Branch two', 'Branch one', 'side']);
     expect(d).toMatchObject({ id: 'T', title: 'My tree', grove: 's' });
+  });
+
+  it('names the fallback branch after its leaves', () => {
+    expect(otherLabel(['Dropout'])).toBe('Dropout');
+    expect(otherLabel(['Dropout', 'Loss function'])).toBe('Dropout & loss function');
+    expect(otherLabel(['Dropout', 'Loss function', 'ReLU', 'Adam'])).toBe('Dropout, loss function & 2 more');
+    expect(otherLabel(['Regularization strength', 'Cross-validation folds', 'X'])).toBe('Regularization strength & 2 more');
   });
 
   it('does not show unattempted concepts', () => {

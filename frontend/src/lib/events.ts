@@ -96,6 +96,17 @@ export type UsageEvent =
   | Ev<'chat_open', { from: Id | null; title: string | null }>
   | Ev<'chat_rename', { title: string; from: string | null }>
   | Ev<'tree_created', { treeId: Id; title: string; splitFrom: Id | null; leaves: number }>
+  /**
+   * The M3 trees (ADR-18): a prompt's place in its chat's tree. `action`: new_tree, branch or
+   * restructure (older prompts moved: `moves`, `moved` their titles), full (no slot left) or skip
+   * (small talk, not a node). `parent`: the title of the prompt it hangs under; `exact`: the
+   * placement is proven optimal; `objective`: M3's J of the new tree.
+   */
+  | Ev<'tree_placed', { messageId: Id; action: string; title: string; slot: string | null; parent: string | null; moves: number; moved: string[]; exact: boolean | null; objective: number | null; root: number | null }>
+  /** The tree judge failed for a prompt (twice); it is tried again before the next prompt is placed. */
+  | Ev<'tree_judge_failed', { messageId: Id; tries: number }>
+  /** The student opened a prompt from a tree (M3's revisit; at most once per 30 s per prompt): its title and the count so far. */
+  | Ev<'tree_revisit', { messageId: Id; title: string; revisits: number }>
   /** Text put into the prompt from elsewhere ("explain it back", the `/` key, the classic nudges). */
   | Ev<'draft_fill', { text: string; chars: number }>
   /** The view scrolled to a message and flashed it (a leaf, the trail, `/why`). */
@@ -416,7 +427,11 @@ export function eventsOf(prev: State, next: State, a: Action, env: () => EventEn
       break;
     }
     case 'paneTree':
-      if (prev.ui.paneTreeId !== next.ui.paneTreeId) out.push({ type: 'pane_tree', payload: { treeId: a.id, title: cutOrNull(d.trees.find((t) => t.id === a.id)?.title) } });
+      if (prev.ui.paneTreeId !== next.ui.paneTreeId) {
+        // An M3 tree's id is `m3:` + its root prompt's id; its title is that prompt's.
+        const m3 = a.id?.startsWith('m3:') ? findMessage(d, a.id.slice(3))?.msg.tree?.title : undefined;
+        out.push({ type: 'pane_tree', payload: { treeId: a.id, title: cutOrNull(m3 ?? d.trees.find((t) => t.id === a.id)?.title) } });
+      }
       break;
     case 'conversationNew':
       out.push({ type: 'chat_new', conversationId: a.conversation.id, payload: NONE });
@@ -438,6 +453,47 @@ export function eventsOf(prev: State, next: State, a: Action, env: () => EventEn
     case 'toast':
       out.push({ type: 'toast', payload: { text: cut(a.text) } });
       break;
+    case 'treePlaced':
+    case 'treeNode': {
+      const found = findMessage(d, a.messageId);
+      const node = found?.msg.tree;
+      if (!found || !node) break;
+      if (a.type === 'treeNode' && node.status === 'failed') {
+        out.push({ type: 'tree_judge_failed', conversationId: found.conversationId, payload: { messageId: a.messageId, tries: node.tries ?? 0 } });
+        break;
+      }
+      if (a.type === 'treeNode' && node.status !== 'full' && node.status !== 'skip') break;
+      const list = d.messagesByConv[found.conversationId];
+      const titleOf = (id: Id) => list.find((m) => m.id === id)?.tree?.title ?? '';
+      const parentSlot = node.slot?.includes('.') ? node.slot.slice(0, node.slot.lastIndexOf('.')) : null;
+      const parent = parentSlot ? (list.find((m) => m.tree?.status === 'placed' && m.tree.slot === parentSlot)?.tree?.title ?? null) : null;
+      out.push({
+        type: 'tree_placed',
+        conversationId: found.conversationId,
+        payload: {
+          messageId: a.messageId,
+          action: a.type === 'treePlaced' ? a.action : node.status,
+          title: cut(node.title ?? ''),
+          slot: node.slot ?? null,
+          parent: parent && cut(parent),
+          moves: a.type === 'treePlaced' ? a.moves.length : 0,
+          moved: a.type === 'treePlaced' ? a.moves.map((m) => cut(titleOf(m.id))) : [],
+          exact: a.type === 'treePlaced' ? a.exact : null,
+          objective: a.type === 'treePlaced' ? Math.round(a.objective * 1000) / 1000 : null,
+          root: node.root ?? null,
+        },
+      });
+      break;
+    }
+    case 'treeRevisit': {
+      const found = findMessage(d, a.messageId);
+      const before = findMessage(prev.domain, a.messageId)?.msg.tree?.revisits ?? 0;
+      const node = found?.msg.tree;
+      if (found && node && (node.revisits ?? 0) > before) {
+        out.push({ type: 'tree_revisit', conversationId: found.conversationId, payload: { messageId: a.messageId, title: cut(node.title ?? ''), revisits: node.revisits ?? 0 } });
+      }
+      break;
+    }
   }
   out.push(...uiEvents(prev.ui, next.ui));
   // Trees the planner grew (a load brings trees too, but none of them is new).
