@@ -52,7 +52,7 @@ const none = () => s('');
 const DESCRIBE: { [T in EventType]: (p: PayloadOf<T>) => Summary } = {
   session_start: (p) =>
     s(join(p.provider, count(p.chats, 'chat'), count(p.trees, 'tree'), count(p.concepts, 'concept'), size(p.width, p.height), p.theme, p.signedIn === true ? 'signed in' : p.signedIn === false ? 'guest' : null)),
-  turn_sent: (p) => s(join(p.mode, pct(p.thinking, 'thinking '), count(p.words, 'word'), count(p.chars, 'char'), yes(p.quizAnswer, 'quiz answer')), ['message', p.text]),
+  turn_sent: (p) => s(join(p.mode, pct(p.thinking, 'thinking '), count(p.words, 'word'), count(p.chars, 'char'), yes(p.quizAnswer, 'quiz answer'), p.squirrel && `squirrel idea ${word(p.squirrel)}`), ['message', p.text]),
   reply_first: (p) => s(join(secs(p.ms, 'after '))),
   reply_done: (p) => s(join(secs(p.ms, 'after '), p.model, count(p.chars, 'char'), yes(p.stopped, 'stopped')), ['reply', p.text]),
   turn_error: (p) => s(join(p.error)),
@@ -98,6 +98,11 @@ const DESCRIBE: { [T in EventType]: (p: PayloadOf<T>) => Summary } = {
   command: (p) => s(isText(p.name) ? `/${p.name}${isText(p.arg) ? ` ${p.arg}` : ''}` : ''),
   squirrel_poke: (p) => s(join(yes(p.dizzy, 'dizzy'))),
   squirrel_tip: (p) => s(join(quote(p.text), p.action && `→ ${word(p.action)}`)),
+  suggest_shown: (p) => s(join(count(p.count, 'idea'), p.model), ['ideas', Array.isArray(p.prompts) ? p.prompts.map((x, i) => `${word(Array.isArray(p.kinds) ? p.kinds[i] : null)}: ${word(x)}`).join('\n') : null]),
+  suggest_click: (p) => s(join(p.kind, quote(p.label), isNum(p.draftChars) && p.draftChars > 0 ? `into a draft of ${p.draftChars}` : null), ['idea', p.prompt]),
+  quiz_shown: (p) => s(join(p.source && `by ${word(p.source)}`, quote(p.label), isNum(p.round) && p.round > 1 ? `round ${p.round}` : null, p.model), ['question', p.question]),
+  quiz_answered: (p) => s(join(p.rating, p.source && `by ${word(p.source)}`, secs(p.ms, 'after '), secs(p.revealMs, 'answer shown after '), isNum(p.stability) ? `now ${p.stability} days` : null)),
+  quiz_dismissed: (p) => s(join(p.how, p.stage && `at ${word(p.stage)}`, p.source && `by ${word(p.source)}`, secs(p.ms, 'after '))),
   draft_rated: (p) => s(join(pct(p.percent), p.mode, p.model, count(p.chars, 'char')), ['draft', p.text]),
   draft_paste: (p) => s(join(count(p.chars, 'char'), isNum(p.draftChars) ? `into a draft of ${p.draftChars}` : null), ['pasted', p.text]),
   compose: (p) =>

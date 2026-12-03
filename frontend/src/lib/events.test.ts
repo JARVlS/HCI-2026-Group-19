@@ -66,19 +66,19 @@ const cases: [string, State, Action, UsageEvent[]][] = [
     'a sent message: turn_sent with its text, lengths and its label',
     live(),
     { type: 'user', msg: USER },
-    [{ type: 'turn_sent', conversationId: 'chat-1', payload: { messageId: 'u1', text: TEXT, chars: TEXT.length, words: 8, mode: 'ai', confidence: 0.8, thinking: null, quizAnswer: false } }],
+    [{ type: 'turn_sent', conversationId: 'chat-1', payload: { messageId: 'u1', text: TEXT, chars: TEXT.length, words: 8, mode: 'ai', confidence: 0.8, thinking: null, quizAnswer: false, squirrel: null } }],
   ],
   [
     'a message the composer rated: its thinking percent',
     live(),
     { type: 'user', msg: { ...USER, scores: { thinking: { p: 0.75 } } } },
-    [{ type: 'turn_sent', conversationId: 'chat-1', payload: { messageId: 'u1', text: TEXT, chars: TEXT.length, words: 8, mode: 'ai', confidence: 0.8, thinking: 75, quizAnswer: false } }],
+    [{ type: 'turn_sent', conversationId: 'chat-1', payload: { messageId: 'u1', text: TEXT, chars: TEXT.length, words: 8, mode: 'ai', confidence: 0.8, thinking: 75, quizAnswer: false, squirrel: null } }],
   ],
   [
     'a message longer than MAX_TEXT: the text cut, chars and words of the whole',
     live(),
     { type: 'user', msg: { ...USER, text: 'ab '.repeat(3000) } },
-    [{ type: 'turn_sent', conversationId: 'chat-1', payload: { messageId: 'u1', text: 'ab '.repeat(3000).slice(0, MAX_TEXT), chars: 9000, words: 3000, mode: 'ai', confidence: 0.8, thinking: null, quizAnswer: false } }],
+    [{ type: 'turn_sent', conversationId: 'chat-1', payload: { messageId: 'u1', text: 'ab '.repeat(3000).slice(0, MAX_TEXT), chars: 9000, words: 3000, mode: 'ai', confidence: 0.8, thinking: null, quizAnswer: false, squirrel: null } }],
   ],
   [
     'a veiled reply starts (with its first text): reply_first with ms since the message was sent, veil_shown',

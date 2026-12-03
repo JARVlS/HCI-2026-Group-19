@@ -14,6 +14,7 @@ const chat = (label: string, values: number[], prototype: Chat['prototype']): Ch
   sent: values.length,
   values,
   gaps: 0,
+  squirrel: 0,
 });
 const render = (chats: Chat[], people: People = new Map()) => renderToStaticMarkup(createElement(Results, { chats, unplaced: 0, people }));
 

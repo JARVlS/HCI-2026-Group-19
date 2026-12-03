@@ -7,6 +7,8 @@ import type { AdminEvent, AdminVisit } from './visit';
  * a DTW barycenter per prototype, the pairwise DTW matrix and the CSV files.
  * Only the fast judge's thinking score counts: a relabel is self-report and changes nothing here,
  * and the scores of guesses and answers ('guess', 'correct') are about something else.
+ * A squirrel idea sent as it was (`turn_sent.squirrel` 'unchanged') is not the student's thinking:
+ * it is in no series, and counted.
  */
 
 /** The event types the analysis loads. */
@@ -36,6 +38,8 @@ export interface Chat {
   values: number[];
   /** Sent messages without any thinking score: left out of `values`. */
   gaps: number;
+  /** Squirrel ideas sent unchanged: left out of `values`, whatever their score (not in `gaps`). */
+  squirrel: number;
 }
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
@@ -85,7 +89,7 @@ export function chatsFrom(events: readonly AdminEvent[]): Extracted {
     const key = JSON.stringify([e.userId, conversationId]);
     let chat = chats.get(key);
     if (!chat) {
-      chat = { key, label: '', userId: e.userId, conversationId, prototype: 'unknown', mixed: false, sent: 0, values: [], gaps: 0, seen: new Set(), named: new Set() };
+      chat = { key, label: '', userId: e.userId, conversationId, prototype: 'unknown', mixed: false, sent: 0, values: [], gaps: 0, squirrel: 0, seen: new Set(), named: new Set() };
       chats.set(key, chat);
     }
     if (chat.seen.has(message)) continue;
@@ -93,7 +97,8 @@ export function chatsFrom(events: readonly AdminEvent[]): Extracted {
     chat.sent++;
     const score = scores.get(JSON.stringify([e.userId, message]));
     const value = score?.value ?? percent(e.payload.thinking);
-    if (value === null) chat.gaps++;
+    if (e.payload.squirrel === 'unchanged') chat.squirrel++;
+    else if (value === null) chat.gaps++;
     else chat.values.push(value);
     for (const p of [prototypeOf(e), score?.prototype]) if (isCompared(p)) chat.named.add(p);
   }
@@ -233,7 +238,7 @@ const csv = (rows: (string | number | null)[][]) => rows.map((r) => r.map(csvCel
 /** One line per shown chat. No usernames and no texts: exports are for the analysis. */
 export function metricsCsv(a: Analysis, people: People): string {
   return csv([
-    ['chat', 'prototype', 'mixed_prototypes', 'user_id', 'participant_id', 'conversation_id', 'messages_sent', 'messages_scored', 'gaps', 'mean_thinking', 'trend', 'dtw_to_live', 'dtw_to_nolive', 'series'],
+    ['chat', 'prototype', 'mixed_prototypes', 'user_id', 'participant_id', 'conversation_id', 'messages_sent', 'messages_scored', 'gaps', 'squirrel_left_out', 'mean_thinking', 'trend', 'dtw_to_live', 'dtw_to_nolive', 'series'],
     ...a.rows.map(({ chat, mean, trend, to }) => [
       chat.label,
       chat.prototype,
@@ -244,6 +249,7 @@ export function metricsCsv(a: Analysis, people: People): string {
       chat.sent,
       chat.values.length,
       chat.gaps,
+      chat.squirrel,
       mean,
       trend,
       to.live,

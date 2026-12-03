@@ -36,6 +36,17 @@ describe('series from events', () => {
     expect(chats[0]).toMatchObject({ values: [20], gaps: 1, sent: 2 });
   });
 
+  it('leaves squirrel ideas sent unchanged out of the series and counts them; edited ones stay', () => {
+    const { chats } = chatsFrom([
+      sent('m1', 20, { squirrel: null }),
+      sent('m2', null, { squirrel: 'unchanged' }),
+      score('m2', 100),
+      sent('m3', 60, { squirrel: 'edited' }),
+      sent('m4', null, { squirrel: 'unchanged' }),
+    ]);
+    expect(chats[0]).toMatchObject({ values: [20, 60], sent: 4, gaps: 0, squirrel: 2, prototype: 'live' });
+  });
+
   it('orders by the time of sending, not by the order of the events, and counts a message once', () => {
     const first = sent('m1', 1);
     const second = sent('m2', 2);
@@ -102,6 +113,7 @@ const chat = (label: string, values: number[], prototype: Chat['prototype'] = 'l
   sent: values.length,
   values,
   gaps: 0,
+  squirrel: 0,
 });
 
 describe('analyse', () => {
@@ -177,8 +189,8 @@ describe('names and csv', () => {
   it('writes one line per chat and a square matrix', () => {
     const a = analyse([chat('A1', [10, 10]), chat('B1', [50, 40], 'nolive')], 1);
     const metrics = metricsCsv(a, peopleFrom([visit('A1', '=cmd', null)])).split('\n');
-    expect(metrics[0]).toBe('chat,prototype,mixed_prototypes,user_id,participant_id,conversation_id,messages_sent,messages_scored,gaps,mean_thinking,trend,dtw_to_live,dtw_to_nolive,series');
-    expect(metrics[1]).toBe("A1,live,0,A1,'=cmd,c-A1,2,2,0,10,0,0,35,10 10");
+    expect(metrics[0]).toBe('chat,prototype,mixed_prototypes,user_id,participant_id,conversation_id,messages_sent,messages_scored,gaps,squirrel_left_out,mean_thinking,trend,dtw_to_live,dtw_to_nolive,series');
+    expect(metrics[1]).toBe("A1,live,0,A1,'=cmd,c-A1,2,2,0,0,10,0,0,35,10 10");
     expect(metrics).toHaveLength(4);
     expect(matrixCsv(a)).toBe('chat,prototype,A1,B1\nA1,live,0,35\nB1,nolive,35,0\n');
   });

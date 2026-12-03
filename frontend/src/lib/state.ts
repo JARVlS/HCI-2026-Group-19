@@ -5,6 +5,7 @@ import { MODE_SCORE } from './modes';
 import { CHAT, stored, type View } from './nav';
 import { HeuristicPlanner, runPlanner } from './planner';
 import { scoredAttempt, scoredAttempts, scoredLabel } from './scores';
+import type { SquirrelOrigin } from './squirrelText';
 import type { Classification, ScoreKey, ScoreState, Settings } from './types';
 
 /**
@@ -55,7 +56,8 @@ export interface UiState {
   /** The screen (ADR-13). A chat view means the active chat; `app.navigate()` changes it, never a design directly. */
   view: View;
   /** Text pushed into the composer from elsewhere (nudges, "explain it back"…). */
-  draft: { text: string; nonce: number };
+  /** `keep`: join the text to what the prompt holds instead of replacing it (`mergeDraft`). */
+  draft: { text: string; nonce: number; keep?: boolean };
   highlight: string[];
   /** What the composer is showing right now, so the mascot can react while you type. */
   composer: { lens: Mode | null; nudge: boolean };
@@ -95,7 +97,8 @@ export type Action =
   | { type: 'conversationNew'; conversation: Conversation }
   | { type: 'conversationOpen'; id: Id }
   | { type: 'conversationTitle'; id: Id; title: string; at: ISO }
-  | { type: 'user'; msg: Message }
+  /** `squirrel`: whether the message is a squirrel idea, for the usage log only. */
+  | { type: 'user'; msg: Message; squirrel?: SquirrelOrigin }
   | { type: 'retryStart'; conversationId: Id; userMessageId: Id }
   | { type: 'assistantStart'; msg: Message; userMessageId: Id }
   | { type: 'stream'; conversationId: Id; id: Id; text: string }
@@ -113,7 +116,7 @@ export type Action =
   /** Only `app.navigate()` dispatches this (ADR-13). */
   | { type: 'view'; view: View }
   | { type: 'paneTree'; id: Id | null }
-  | { type: 'draft'; text: string }
+  | { type: 'draft'; text: string; keep?: boolean }
   | { type: 'highlight'; ids: string[] }
   | { type: 'composer'; lens: Mode | null; nudge: boolean }
   | { type: 'flash'; id: string }
@@ -383,7 +386,7 @@ function uiReducer(u: UiState, a: Action): UiState {
     case 'paneTree':
       return { ...u, paneTreeId: a.id };
     case 'draft':
-      return { ...u, draft: { text: a.text, nonce: u.draft.nonce + 1 } };
+      return { ...u, draft: { text: a.text, nonce: u.draft.nonce + 1, ...(a.keep && { keep: true }) } };
     case 'highlight':
       return { ...u, highlight: a.ids };
     case 'composer':
