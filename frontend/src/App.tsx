@@ -8,7 +8,7 @@ import { study, studyStorage } from './study/current';
 import { AccountContext, Welcome, type AccountControls, type WelcomeMode } from './Welcome';
 
 /**
- * Arbor comes in several design styles that share one store (conversation, classifier,
+ * Arbor comes in several design styles that share one store (conversation, judge,
  * scripted assistant). Each design is its own UI under src/designs/ and loads lazily,
  * so only its own CSS is on the page. Switch with ?design=ascii|classic or in settings;
  * the conversation carries over, which makes side-by-side comparisons in user tests easy.
@@ -122,10 +122,8 @@ function earlyTheme(p: URLSearchParams) {
 export default function App() {
   const p = useMemo(params, []);
   // A study participant (?pid) is a guest without being asked: an account made here would not be theirs in the data.
-  const [account, setAccount] = useState<Account | null>(() => readAccount(storage()) ?? (study.participantId ? continueAsGuest(storage()) : null));
-  const [screen, setScreen] = useState<WelcomeMode | null>(() =>
-    startsLive(p) && (p.get('welcome') === '1' || (!study.participantId && !readAccount(storage()))) ? 'start' : null,
-  );
+  const [account, setAccount] = useState<Account | null>(() => readAccount(storage()) ?? (study.participantId && startsLive(p) ? continueAsGuest(storage()) : null));
+  const [screen, setScreen] = useState<WelcomeMode | null>(() => (startsLive(p) && (p.get('welcome') === '1' || !readAccount(storage())) ? 'start' : null));
   const theme = earlyTheme(p);
 
   const done = (a: Account, switched: boolean) => {

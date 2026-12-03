@@ -1750,8 +1750,11 @@ body {
     padding-right: 16px;
   }
 }
-/* A phone has no room beside the blurred score: the hint lies over it. */
+/* A phone has no room beside the score: the hint lies over the blurred one, and "what sending will do" is left out. */
 @media (max-width: 600px) {
+  .a-gauge-after {
+    display: none;
+  }
   .a-gauge-hint {
     position: absolute;
     inset: 0 0 0 0;
