@@ -292,7 +292,6 @@ function TreeSection() {
     <section className="a-tree" aria-label="Knowledge tree">
       <p className="a-row a-tree-head">
         <span>knowledge tree</span>
-        {activeTrees.length > 1 && <TreeSwitcher />}
         <Radios
           label="Tree view"
           value={view}
@@ -303,6 +302,12 @@ function TreeSection() {
           ]}
         />
       </p>
+      {/* A chat with several trees (M3: one per root prompt): its own line, so long titles fit. */}
+      {activeTrees.length > 1 && (
+        <p className="a-row a-tree-switch">
+          <TreeSwitcher />
+        </p>
+      )}
       <div className="a-tree-scroll" ref={wrap}>
         <AsciiTreeView
           tree={activeTree}
@@ -395,8 +400,11 @@ function TreeSwitcher() {
       <button className="a-icon" onClick={() => go(-1)} aria-label="Previous tree">
         ‹
       </button>
-      <span title={activeTree.title}>
-        {lower(activeTree.title)} <span className="a-dim">{i + 1}/{activeTrees.length}</span>
+      <span className="a-switch-title" title={activeTree.title}>
+        {lower(activeTree.title)}
+      </span>
+      <span className="a-dim">
+        {i + 1}/{activeTrees.length}
       </span>
       <button className="a-icon" onClick={() => go(1)} aria-label="Next tree">
         ›

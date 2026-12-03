@@ -529,7 +529,7 @@ function NodeCard({
   const branch = tree.branches.find((b) => b.id === node.branchId);
   const fading =
     keep >= 0.995 ? [] : keep < FALLEN ? ['likely forgotten — revisit it'] : [`~${pct(keep)}% likely remembered`];
-  const follow = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const follow = (n: number, one: string, many: string) => (n === 0 ? `no ${many} yet` : `${n} ${n === 1 ? one : many}`);
   const body = node.prompt
     ? [
         `${G} ${MODE_META[scoreToMode(node.score)].label.toLowerCase()}`,

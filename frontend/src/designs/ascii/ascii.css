@@ -1889,9 +1889,27 @@ body {
   align-items: baseline;
   gap: 0.5ch;
   min-width: 0;
-  overflow: hidden;
   white-space: nowrap;
+}
+/* A long tree title gives way; the arrows and the count keep their room. */
+.a-tree-switch {
+  flex: none;
+  justify-content: flex-start;
+  color: var(--text-2);
+}
+.a-switch-title {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
+}
+.a-tree-head {
+  gap: 1ch;
+}
+.a-tree-head > :first-child,
+.a-tree-head > .a-radios,
+.a-switch > :not(.a-switch-title) {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* ───────────── Chats and revisits (M2) ───────────── */

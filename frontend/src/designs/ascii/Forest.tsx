@@ -49,6 +49,14 @@ interface TreeInfo {
   roots: Map<string, Root[]>;
 }
 
+/** "12 concepts", "25 prompts" or both: concept trees count leaves, M3 trees (ADR-18) prompts. */
+function nodeCount(infos: TreeInfo[]): string {
+  const concepts = infos.filter((i) => !i.tree.root).reduce((n, i) => n + i.leaves.length, 0);
+  const prompts = infos.filter((i) => i.tree.root).reduce((n, i) => n + i.leaves.length, 0);
+  const part = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  return [concepts || !prompts ? part(concepts, 'concept') : '', prompts ? part(prompts, 'prompt') : ''].filter(Boolean).join(' · ');
+}
+
 function useForestData(days: number) {
   const { forestTrees, roots } = useStore();
   return useMemo(() => {
@@ -234,7 +242,7 @@ export function Forest() {
         {level === 'forest' ? (
           <>
             <span className="a-dim">
-              {infos.length} chats · {groves.length} groves · {all.length} concepts · {pct(mean(all.map((l) => l.score)))}% your thinking
+              {infos.length} tree{infos.length === 1 ? '' : 's'} · {groves.length} grove{groves.length === 1 ? '' : 's'} · {nodeCount(infos)} · {pct(mean(all.map((l) => l.score)))}% your thinking
             </span>
             <label className="a-search">
               <span className="a-dim">search ›</span>
@@ -260,7 +268,7 @@ export function Forest() {
           </>
         ) : (
           <span className="a-dim">
-            <G score={focused.score} /> {pct(focused.score)}% your thinking · {focused.leaves.length} concepts ·{' '}
+            <G score={focused.score} /> {pct(focused.score)}% your thinking · {nodeCount([focused])} ·{' '}
             {focused.live ? 'this chat' : `last opened ${lower(shortDate(focused.tree.updatedAt))}`}
           </span>
         )}
@@ -487,7 +495,7 @@ function MiniTree({
       onFocus={() => onHover(tree.id)}
       onBlur={() => onHover(null)}
       onClick={() => onOpen(tree.id)}
-      aria-label={`${tree.title}: ${leaves.length} concepts, ${pct(info.score)}% your thinking, ${info.fallen} likely forgotten. Zoom in`}
+      aria-label={`${tree.title}: ${nodeCount([info])}, ${pct(info.score)}% your thinking, ${info.fallen} likely forgotten. Zoom in`}
     >
       {leaves.slice(0, slots.length).map((l, i) => {
         const fallen = l.keep < FALLEN;
@@ -531,7 +539,7 @@ function TreeCard({ info, flip }: { info: TreeInfo; flip: boolean }) {
   });
   const lines = [
     `${MODE_META[scoreToMode(info.score)].label.toLowerCase()} · ${pct(info.score)}%`,
-    `${info.leaves.length} concepts${info.fading ? ` · ${info.fading} fading` : ''}${info.fallen ? ` · ${info.fallen} fallen` : ''}`,
+    `${nodeCount([info])}${info.fading ? ` · ${info.fading} fading` : ''}${info.fallen ? ` · ${info.fallen} fallen` : ''}`,
     ...(roots.length ? ['roots', ...roots] : ['no shared roots yet']),
     '↵ zoom in',
   ];
