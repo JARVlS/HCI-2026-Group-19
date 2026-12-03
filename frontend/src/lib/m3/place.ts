@@ -76,6 +76,8 @@ const EPS = 1e-9;
 interface Model {
   n: number;
   ids: string[];
+  /** Prompt indices in the caller's order of `old` (chronological in the app), the new one last. */
+  byAge: number[];
   r: Float64Array;
   /** a[p * n + q]: fit of q under p. */
   a: Float64Array;
@@ -104,6 +106,7 @@ function compile(input: PlaceInput): Model {
   const olds = Object.keys(input.old).sort((x, y) => compareSlots(input.old[x], input.old[y]));
   const ids = [...olds, input.add];
   const n = ids.length;
+  const byAge = [...Object.keys(input.old), input.add].map((id) => ids.indexOf(id));
   const r = new Float64Array(n);
   const a = new Float64Array(n * n);
   const f = new Float64Array(n);
@@ -139,7 +142,7 @@ function compile(input: PlaceInput): Model {
     if (s === undefined) throw new Error(`m3: slot ${input.old[id]} of ${id} is not in the template`);
     old[i] = s;
   });
-  return { n, ids, r, a, f, old, R, b, D, T, sk, sparent, sn, sdepth, child, rootSlot, slotIds, p };
+  return { n, ids, byAge, r, a, f, old, R, b, D, T, sk, sparent, sn, sdepth, child, rootSlot, slotIds, p };
 }
 
 /* ───────────── The tree as ordered lists ───────────── */
@@ -237,11 +240,25 @@ function movedCount(M: Model, F: Forest): number {
   return c;
 }
 
-/** Better: higher J; on a tie, fewer moved prompts. */
+/**
+ * Better: higher J. Ties (M3 leaves them to the solver; none occur in its cases): fewer moved
+ * prompts, then the older prompt in the earlier slot (chronological where the objective is indifferent).
+ */
 function better(M: Model, J: number, F: Forest, bestJ: number, best: Forest | null): boolean {
   if (!best || J > bestJ + EPS) return true;
   if (J < bestJ - EPS) return false;
-  return movedCount(M, F) < movedCount(M, best);
+  const mf = movedCount(M, F);
+  const mb = movedCount(M, best);
+  if (mf !== mb) return mf < mb;
+  const sf = new Int32Array(M.n);
+  const sb = new Int32Array(M.n);
+  evaluate(M, F, sf);
+  evaluate(M, best, sb);
+  for (const i of M.byAge) {
+    const c = compareSlots(M.slotIds[sf[i]], M.slotIds[sb[i]]);
+    if (c) return c < 0;
+  }
+  return false;
 }
 
 /* ───────────── Starting points: ways to add the new prompt ───────────── */
@@ -565,6 +582,33 @@ function exact(M: Model, incumbent: Scored | null, budget: number, deadline: num
   return { best: { F, J: evaluate(M, F) }, done: !aborted };
 }
 
+/**
+ * Ties (equal J, equal number of moved prompts): swap sibling subtrees so that an older prompt
+ * comes before a newer one where the objective does not care. Deterministic, and chronological.
+ */
+function polish(M: Model, start: Scored): Scored {
+  const F = start.F.clone();
+  const age = new Int32Array(M.n);
+  M.byAge.forEach((i, k) => (age[i] = k));
+  const moved = movedCount(M, F);
+  for (let changed = true, guard = 0; changed && guard < 100; guard++) {
+    changed = false;
+    for (const owner of [-1, ...F.par.reduce<number[]>((o, p, i) => (p !== -2 ? [...o, i] : o), [])]) {
+      const l = F.list(owner);
+      for (let i = 0; i < l.length; i++)
+        for (let j = i + 1; j < l.length; j++) {
+          const x = l[i];
+          const y = l[j];
+          if (age[y] >= age[x]) continue;
+          swapSubtrees(F, x, y);
+          if (Math.abs(evaluate(M, F) - start.J) <= EPS && movedCount(M, F) <= moved) changed = true;
+          else swapSubtrees(F, x, y);
+        }
+    }
+  }
+  return { F, J: evaluate(M, F) };
+}
+
 /* ───────────── The step ───────────── */
 
 export function place(input: PlaceInput): PlaceResult {
@@ -594,7 +638,7 @@ export function place(input: PlaceInput): PlaceResult {
     isExact = ex.done;
   }
   if (!best) return { ...unchanged(), exact: isExact };
-  const chosen = best as Scored;
+  const chosen = allowMoves ? polish(M, best as Scored) : (best as Scored);
   const slot = new Int32Array(M.n);
   evaluate(M, chosen.F, slot);
   const assignment: Record<string, string> = {};

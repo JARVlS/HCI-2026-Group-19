@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Provider, TreeJudgeInput } from '../../ai/provider';
 import { ScriptedProvider } from '../../ai/scripted/provider';
 import { testStore } from '../../test/harness';
+import { changedRows } from '../sync';
 import type { Message } from '../domain';
 import cases from './fixtures/m3cases.json';
 import { isPlaced } from './node';
@@ -67,15 +68,21 @@ describe('placing prompts in the store', () => {
     expect(toasts).toEqual(['moved “backpropagation” under “deep learning”', 'reordered “overfitting” and “activation functions”']);
   });
 
-  it('a restructure changes the older message (so it is saved again), and only the moved ones', async () => {
+  it('a restructure changes the older message, so live mode saves it again (and only the moved ones)', async () => {
     const w = world();
     await w.add('How does the chain rule apply in backprop?', 'p01');
-    const before = w.s.messages().find((m) => m.id === 'p01');
+    await w.add('Why do my gradients vanish in a deep network with sigmoid activations?', 'p07');
+    const domain = w.s.state.domain;
     await w.add('What is backpropagation and why do we need it to train a neural network?', 'p05');
-    const after = w.s.messages().find((m) => m.id === 'p01')!;
-    expect(after).not.toBe(before);
-    expect(after.tree).toMatchObject({ slot: 'S1.1', title: 'Chain rule in backprop' });
-    expect(w.tree()).toEqual({ p05: 'S1', p01: 'S1.1' });
+    // p07 hung under p01 (a sibling-level fit beats a root of its own); p05 takes S1 and adopts
+    // both. p07 keeps its slot S1.1 (no move, so not saved again); p01 moves to S1.2.
+    expect(w.tree()).toEqual({ p05: 'S1', p07: 'S1.1', p01: 'S1.2' });
+    const rows = changedRows(domain, w.s.state.domain, '2026-12-03T12:00:00.000Z').filter((r) => r.kind === 'messages');
+    expect(rows.map((r) => r.data.id).sort()).toEqual(['p01', 'p05']);
+    const p01 = rows.find((r) => r.data.id === 'p01')!.data as Message;
+    expect(p01.tree).toMatchObject({ slot: 'S1.2', title: 'Chain rule in backprop' });
+    // Well below the backend's 20 000 characters for a message's extra fields.
+    expect(JSON.stringify(rows.find((r) => r.data.id === 'p05')!.data).length).toBeLessThan(2000);
   });
 
   it('a second prompt sent before the first one is judged is placed second', async () => {
