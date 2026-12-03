@@ -457,6 +457,8 @@ export function createApp(opts: AppOptions) {
         if (a.patch.provider !== before) enter(a.patch.provider, before);
         return;
       }
+      // Another endpoint or model of one's own: the squirrel may try again.
+      if (a.type === 'settings' && a.patch.own) squirrel.reset();
       // A revealed guess may need scoring (live mode); `revealTurn` dispatches the reveal itself.
       if (a.type === 'reveal') return void revealTurn(deps(), a.id, a.guess);
       if (a.type !== 'reset') return store.dispatch(a);

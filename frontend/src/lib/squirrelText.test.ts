@@ -61,9 +61,11 @@ describe('is a sent message the squirrel’s own words?', () => {
     expect(originOf(explore.prompt, [])).toBeNull();
   });
 
-  it('a very short prompt is only unchanged when it is the same', () => {
+  it('a very short prompt is only unchanged when it is the same, and its common words alone mark nothing', () => {
     const short = [{ kind: 'explore' as const, prompt: 'What about GELU?' }];
     expect(originOf('What about GELU', short)).toBe('unchanged');
-    expect(originOf('What about ReLU?', short)).toBe('edited');
+    expect(originOf('What about GELU, and why is it smoother?', short)).toBe('edited');
+    expect(originOf('What about the weights?', short)).toBeNull();
+    expect(originOf('What is a good way to learn about weights?', [{ kind: 'question', prompt: 'What is a weight?' }])).toBeNull();
   });
 });

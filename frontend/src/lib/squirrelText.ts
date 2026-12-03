@@ -46,17 +46,22 @@ function compare(sent: string[], idea: Pick<Idea, 'kind' | 'prompt'>): SquirrelO
   const prompt = words(idea.prompt);
   if (!prompt.length) return null;
   const kept = (prompt.length - without(prompt, sent).length) / prompt.length;
+  // A few common words in a message of one's own must not make it the squirrel's.
+  const long = prompt.length >= 4;
   if (idea.kind === 'question') {
     if (kept < 0.6) return null;
     // Whatever stands besides the question and the frame is an answer, however short ("no", "42").
-    return without(without(sent, prompt), words('squirrel asked my answer')).length ? 'edited' : 'unchanged';
+    const frame = words('squirrel asked my answer');
+    if (!without(without(sent, prompt), frame).length) return 'unchanged';
+    const framed = !without(frame.slice(0, 2), sent).length;
+    return framed || kept === 1 || (long && kept >= 0.8) ? 'edited' : null;
   }
   const added = without(sent, prompt).length;
   const removed = without(prompt, sent).length;
   const same = !added && !removed;
   // A very short prompt has no room for "trivially changed".
-  if (same || (prompt.length >= 4 && added + removed <= TRIVIAL_WORDS && kept >= 0.6)) return 'unchanged';
-  return kept >= 0.5 ? 'edited' : null;
+  if (same || (long && added + removed <= TRIVIAL_WORDS && kept >= 0.6)) return 'unchanged';
+  return kept === 1 || (long && kept >= 0.6) ? 'edited' : null;
 }
 
 /** `offered`: the ideas the squirrel showed in this visit. Clicked, copied or retyped is the same. */

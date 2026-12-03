@@ -138,13 +138,15 @@ export class Squirrel {
     return this.deps.now?.() ?? Date.now();
   }
 
-  /** Another world (demo ↔ live) or provider: forget everything but the reviews. */
+  /**
+   * Another world (demo ↔ live) or model: forget everything but the reviews, and the ideas it has
+   * shown (one of them may still be in the prompt).
+   */
   reset() {
     this.epoch++;
     this.call?.abort();
     this.call = null;
     this.asked.clear();
-    this.offered = [];
     this.prepared.clear();
     this.failures = 0;
     this.broke = false;

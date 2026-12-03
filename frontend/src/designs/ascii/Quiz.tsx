@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent } from 'react';
+import { useEffect, useRef, type FocusEvent, type MouseEvent } from 'react';
 import { DEMO_MODEL } from '../../data/demoRatings';
 import { RATINGS, type Rating } from '../../lib/retention';
 import type { QuizClose, QuizView } from '../../lib/squirrel';
@@ -41,11 +41,7 @@ export function Quiz() {
   const asked = quiz && !(quiz.source === 'idle' && quiz.round === 1) ? quiz.id : null;
   useEffect(() => {
     if (asked === null) return;
-    const raf = requestAnimationFrame(() => {
-      const active = document.activeElement as HTMLElement | null;
-      if (active && !card.current?.contains(active)) origin.current = active;
-      focusCard();
-    });
+    const raf = requestAnimationFrame(focusCard);
     return () => cancelAnimationFrame(raf);
   }, [asked]);
 
@@ -75,6 +71,8 @@ export function Quiz() {
     const onKey = (e: KeyboardEvent) => {
       const { quiz, busy, close, reveal, grade } = act.current;
       if (!quiz || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      // A sheet or picker on top of it has the keyboard.
+      if (document.querySelector('[aria-modal="true"]')) return;
       const t = e.target instanceof Element ? e.target : null;
       const inCard = Boolean(t && card.current?.contains(t));
       // In a text field the keys are its own; `esc` there only closes the card when the field has nothing to lose.
@@ -100,13 +98,15 @@ export function Quiz() {
   const { stage, card: q } = quiz;
   /** A click anywhere in the card gives it the keyboard. */
   const take = (e: MouseEvent) => {
-    if ((e.target as Element).closest('button')) return;
-    if (!card.current?.contains(document.activeElement)) origin.current = document.activeElement as HTMLElement | null;
-    focusCard();
+    if (!(e.target as Element).closest('button')) focusCard();
+  };
+  /** Remember where the focus came from, however the card got it, to give it back on closing. */
+  const came = (e: FocusEvent) => {
+    if (e.relatedTarget instanceof HTMLElement && !card.current?.contains(e.relatedTarget)) origin.current = e.relatedTarget;
   };
 
   return (
-    <div className="a-quiz" role="dialog" aria-label="Quick quiz" tabIndex={-1} ref={card} onClick={take}>
+    <div className="a-quiz" role="dialog" aria-label="Quick quiz" tabIndex={-1} ref={card} onClick={take} onFocus={came}>
       <p className="a-quiz-head">
         <span>
           quick one <span className="a-dim">· {quiz.topic ? lower(quiz.topic) : 'your topic'}</span>
