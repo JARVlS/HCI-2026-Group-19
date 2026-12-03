@@ -1,4 +1,4 @@
-import { ArrowUp, FlaskConical, Lightbulb, PenLine, Sparkles, Square, X } from 'lucide-react';
+import { ArrowUp, FlaskConical, Lightbulb, PenLine, Sparkles, Square } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDismiss } from '../../../lib/hooks';
 import { MODES, MODE_META, pct } from '../../../lib/modes';
@@ -158,7 +158,7 @@ function MessageTag({ m, c }: { m: ChatMessage; c: Classification }) {
                 ))}
               </ul>
               {/* A scored message's label comes from its score, so the analysis's confidence is not shown. */}
-              {!m.scores && <p className="pop-conf">Confidence {pct(c.confidence)}%</p>}
+              {!m.scores && c.confidence !== undefined && <p className="pop-conf">Confidence {pct(c.confidence)}%</p>}
             </>
           )}
           <p className="pop-sub">Not right? Relabel it</p>
@@ -245,13 +245,10 @@ function AssistantMessage({ m, showReflect, asked }: { m: ChatMessage; showRefle
 
 /* ───────────────────────── Composer ───────────────────────── */
 
+/** The classic design has no live score and no speed bump: the model rates a message once it is sent. */
 function Composer() {
-  const { state, dispatch, send, stop, classifyDraft, toast, busy, demoPrompts } = useStore();
-  const { enabled: arborOn, nudge: nudgeLevel } = state.settings;
-  const enabled = arborOn && nudgeLevel !== 'off';
+  const { state, send, stop, busy, demoPrompts } = useStore();
   const [text, setText] = useState('');
-  const [lens, setLens] = useState<Classification | null>(null);
-  const [nudge, setNudge] = useState<{ text: string; c: Classification } | null>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
 
   const focusEnd = () =>
@@ -262,17 +259,10 @@ function Composer() {
       el.setSelectionRange(el.value.length, el.value.length);
     });
 
-  // Live "lens": classify while typing (debounced) — feedforward before sending.
-  useEffect(() => {
-    const t = setTimeout(() => setLens(text.trim() ? classifyDraft(text) : null), 200);
-    return () => clearTimeout(t);
-  }, [text, classifyDraft, state.session.pendingQuiz]);
-
   // Text pushed in from elsewhere ("Explain it back", forest "Quiz me", …)
   useEffect(() => {
     if (!state.ui.draft.nonce) return;
     setText(state.ui.draft.text);
-    setNudge(null);
     focusEnd();
   }, [state.ui.draft]);
 
@@ -284,107 +274,34 @@ function Composer() {
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [text]);
 
-  const doSend = (t: string, c: Classification) => {
-    send(t, c);
-    setText('');
-    setNudge(null);
-  };
-
   const submit = () => {
     if (busy || !text.trim()) return;
-    const c = classifyDraft(text);
-    if (nudge && nudge.text === text) return doSend(text, c); // second ↵ = send anyway
-    if (enabled && nudgeLevel === 'active' && c.mode === 'ai') {
-      setNudge({ text, c });
-      return;
-    }
-    doSend(text, c);
+    send(text);
+    setText('');
   };
-
-  // Share what the composer shows (lens, nudge) so the panel's squirrel can react while you type.
-  const liveLens = enabled && lens ? lens.mode : null;
-  const nudgeOpen = enabled && nudge !== null;
-  useEffect(() => {
-    dispatch({ type: 'composer', lens: liveLens, nudge: nudgeOpen });
-  }, [liveLens, nudgeOpen, dispatch]);
-
-  const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
   return (
     <div className="composer-wrap">
-      {enabled && nudge && (
-        <div className="nudge" role="dialog" aria-labelledby="nudge-title">
-          <div className="nudge-head">
-            <Glyph mode="ai" size={14} />
-            <strong id="nudge-title">This hands the thinking to the AI</strong>
-            <button className="icon-btn" aria-label="Dismiss" onClick={() => setNudge(null)}>
-              <X size={15} />
-            </button>
-          </div>
-          <p>A quick guess of your own first — even a rough one — helps the answer stick.</p>
-          <div className="nudge-actions">
-            <button
-              className="btn btn-you"
-              onClick={() => {
-                setText(`${text.trimEnd()}\n\nMy first guess: `);
-                setNudge(null);
-                focusEnd();
-              }}
-            >
-              <PenLine size={14} /> Add my take
-            </button>
-            <button
-              className="btn"
-              onClick={() => {
-                setText(`Give me a hint, not the full answer: ${lower(text.trim())}`);
-                setNudge(null);
-                focusEnd();
-              }}
-            >
-              <Lightbulb size={14} /> Ask for a hint instead
-            </button>
-            <button className="btn btn-ghost" onClick={() => doSend(nudge.text, nudge.c)}>
-              Send anyway <kbd>↵</kbd>
-            </button>
-          </div>
-          <p className="nudge-foot">
-            <ArborLogo size={12} /> Arbor nudge ·{' '}
-            <button
-              className="link"
-              onClick={() => {
-                dispatch({ type: 'settings', patch: { nudge: 'gentle' } });
-                doSend(nudge.text, nudge.c);
-                toast('Nudges set to Gentle — you’ll only see labels. Change it in Arbor settings.');
-              }}
-            >
-              Don’t interrupt me
-            </button>
-          </p>
-        </div>
-      )}
-
-      {!nudge && (
-        <div className="demo-prompts" aria-label="Demo prompts">
-          <span className="demo-label">
-            <FlaskConical size={12} /> Demo
-          </span>
-          {demoPrompts.map((p) => (
-            <button
-              key={p}
-              className="demo-chip"
-              onClick={() => {
-                setText(p);
-                focusEnd();
-              }}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="demo-prompts" aria-label="Demo prompts">
+        <span className="demo-label">
+          <FlaskConical size={12} /> Demo
+        </span>
+        {demoPrompts.map((p) => (
+          <button
+            key={p}
+            className="demo-chip"
+            onClick={() => {
+              setText(p);
+              focusEnd();
+            }}
+          >
+            {p}
+          </button>
+        ))}
+      </div>
 
       <form
-        className={`composer ${enabled && lens ? `lens-${lens.mode}` : ''}`}
+        className="composer"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -396,38 +313,18 @@ function Composer() {
           rows={1}
           placeholder={state.session.pendingQuiz ? 'Type your answer…' : 'Message the assistant…'}
           aria-label="Message"
-          onChange={(e) => {
-            setText(e.target.value);
-            if (nudge && e.target.value !== nudge.text) setNudge(null);
-          }}
+          onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               submit();
-            } else if (e.key === 'Escape' && nudge) {
-              setNudge(null);
             } else if (e.key === 'Escape' && busy) {
               stop();
             }
           }}
         />
         <div className="composer-bar">
-          {enabled ? (
-            <span className={`lens ${lens ? `mode-${lens.mode}` : 'idle'}`} aria-live="polite">
-              {lens ? (
-                <>
-                  <Glyph mode={lens.mode} size={12} />
-                  {MODE_META[lens.mode].lens}
-                </>
-              ) : (
-                <>
-                  <ArborLogo size={13} /> Arbor reflects who’s thinking as you type
-                </>
-              )}
-            </span>
-          ) : (
-            <span />
-          )}
+          <span />
           {busy ? (
             <button type="button" className="send" onClick={stop} aria-label="Stop the reply" title="Stop (Esc)">
               <Square size={13} fill="currentColor" />

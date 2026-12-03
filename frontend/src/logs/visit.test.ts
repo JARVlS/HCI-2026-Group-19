@@ -83,7 +83,7 @@ describe('filters', () => {
   const f = (patch: Partial<Filter> = {}): Filter => ({ groups: all, type: '', query: '', hideNoise: true, ...patch });
   const show = (e: AdminEvent, filter: Filter) => passes(e, haystackOf(e), filter);
   const sent = at(1, 'turn_sent', { text: 'Grüße an die Rekursion', mode: 'own' });
-  const rated = at(2, 'filter_rated', { percent: 40 });
+  const rated = at(2, 'hint_hover', { percent: 40 });
   const view = at(3, 'view_change', { from: 'tree', to: 'outline' });
   const old = { ...at(4, 'nope'), payload: { to: 'forest' } };
 
@@ -99,8 +99,8 @@ describe('filters', () => {
   });
 
   it('a type wins over groups and the noise switch', () => {
-    expect(show(rated, f({ type: 'filter_rated', groups: new Set() }))).toBe(true);
-    expect(show(sent, f({ type: 'filter_rated' }))).toBe(false);
+    expect(show(rated, f({ type: 'hint_hover', groups: new Set() }))).toBe(true);
+    expect(show(sent, f({ type: 'hint_hover' }))).toBe(false);
   });
 
   it('text search over the type and every payload value, ignoring case', () => {
@@ -110,7 +110,7 @@ describe('filters', () => {
     expect(show(view, f({ query: 'outline' }))).toBe(true);
     expect(show(view, f({ query: 'view_ch' }))).toBe(true);
     expect(show(sent, f({ query: 'forest' }))).toBe(false);
-    expect(show(rated, f({ query: 'filter', type: 'filter_rated' }))).toBe(true);
+    expect(show(rated, f({ query: '40', type: 'hint_hover' }))).toBe(true);
   });
 });
 

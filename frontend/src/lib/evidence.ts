@@ -37,7 +37,3 @@ export function resolveEvidence(text: string, items: { quote: string; mode: Mode
   }
   return out;
 }
-
-/** The inverse, for providers that already have offsets (the scripted linter): spans → quotes. */
-export const quotesOf = (text: string, evidence: Evidence[]) =>
-  evidence.map((e) => ({ quote: text.slice(e.start, e.end), mode: e.mode, reason: e.reason }));

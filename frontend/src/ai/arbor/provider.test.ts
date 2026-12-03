@@ -27,7 +27,6 @@ const chatReq: ChatRequest = {
 const analyzeInput: AnalyzeInput = {
   conversationId: 'c',
   text: 'Why is the sky blue?',
-  linter: { mode: 'together', confidence: 0.6, reasons: [] },
   recent: [],
   context: chatReq.context,
   graph: [{ id: 'phys', label: 'Physics', kind: 'subject', parentId: null }],
@@ -175,7 +174,7 @@ describe('arbor provider: score', () => {
   /** The backend's answer: each option's share, summing to 1. Default: mostly "4" (much) on the 5-step scale. */
   const scored = (p: Partial<{ probabilities: Record<string, number>; model: string }> = {}) =>
     json({ probabilities: { '1': 0, '2': 0, '3': 0.2, '4': 0.6, '5': 0.2 }, mass: 0.99, usage: { inputTokens: 212, outputTokens: 1 }, model: 'zai.glm-4.7', ...p });
-  const think = { question: 'thinking' as const, text: 'I think the seasons come from the distance to the sun', recent: [] };
+  const think = { question: 'thinking' as const, text: 'I think the seasons come from the distance to the sun', previous: null };
 
   it('asks for a rating on the 5-step scale and returns the weighted sum', async () => {
     const calls = fakeBackend(() => scored());

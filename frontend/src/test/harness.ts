@@ -3,11 +3,10 @@ import { demoFixture } from '../ai/scripted/fixture';
 import { ScriptedProvider } from '../ai/scripted/provider';
 import type { Provider } from '../ai/provider';
 import { newConversation } from '../lib/chats';
-import { classify } from '../lib/classify';
 import { treeOfConcept, treesOfConversation } from '../lib/links';
 import { projectForest } from '../lib/project';
 import { activeMessages, reducer, type Action, type State } from '../lib/state';
-import { isQuizAnswer, revealTurn, sendTurn, type TurnDeps } from '../lib/turn';
+import { revealTurn, sendTurn, type TurnDeps } from '../lib/turn';
 
 /**
  * A store without React: the reducer plus a synchronous getState, as `turn.ts` expects.
@@ -47,10 +46,6 @@ export function testStore(opts: { empty?: boolean; fresh?: boolean; provider?: P
     getState: () => state,
     newId: () => `id${++n}`,
   };
-  const classifyDraft = (text: string) => {
-    const pq = state.session.pendingQuiz;
-    return classify(text, { pendingQuiz: isQuizAnswer(provider, text, pq) ? pq : null });
-  };
   return {
     deps,
     actions,
@@ -58,7 +53,7 @@ export function testStore(opts: { empty?: boolean; fresh?: boolean; provider?: P
       return state;
     },
     send: (text: string, opts: { veil?: boolean; signal?: AbortSignal } = {}) =>
-      sendTurn(deps, { text, classification: classifyDraft(text), veil: opts.veil }, opts.signal ?? new AbortController().signal),
+      sendTurn(deps, { text, veilDelegated: opts.veil }, opts.signal ?? new AbortController().signal),
     /** Reveal a veiled reply the way the app does (a scoring provider scores the guess). */
     reveal: (id: string, guess: string) => revealTurn(deps, id, guess),
     messages: () => activeMessages(state),

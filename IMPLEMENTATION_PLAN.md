@@ -319,6 +319,25 @@ question gives 0 or 1 on a good model and a weak model's uncertainty otherwise. 
 choosing concepts, reasons and quotes. Scores are stored on the user message; a relabel wins.
 Claude returns no token probabilities, so providers without `score` keep the analysis's numbers.
 
+*3 Dec 2026, supersedes tier 1 above:* **the model is the only judge.** All deterministic judging
+is removed: `classify.ts` (word rules, underlines, word tooltips), the naive-Bayes word filter
+(`thinkingFilter.ts`, `liveFilter.ts`, its weights, `/filter`, `filter_rated`) and every rule-based
+fallback. What is left:
+- The fast score (`ai/prompts/score.ts`, same 1–5 digit scale and logprobs, no backend change)
+  judges a draft and a sent message. Its context is **only the tutor's previous reply**, cut in the
+  middle so a question at its end survives: an answer to a question asked there is the student's own
+  thinking however short (not "idk", "yes please", "just tell me"); a follow-up that builds on or
+  probes it is thinking along; a bare hand-over or an unrelated request is not; a quoted question
+  followed by an answer is rated on the answer. The analysis prompt has the same guidance in short.
+- While typing, the draft is rated after a 1.2 s pause or at the end of a sentence; until the rating
+  of exactly the current text lands, the score line is blurred.
+- At send, the chat request waits up to 2.5 s for the score, so the tutor and predict → reveal use
+  it; without one the request goes unlabelled and unveiled. A message not judged yet shows an
+  "unrated" glyph, never an invented label (`classification` is absent).
+- The scripted demo has fixture ratings of its own prompts (demo data), nothing for other text.
+- `looksLikeQuizAnswer` (quiz flow, not a judge) lives in `lib/quiz.ts`.
+- The usual turn analysis still gives concepts, reasons and quotes, underlined on a sent message.
+
 ### ADR-7 Knowledge state = help-aware Bayesian Knowledge Tracing (client-side, from attempts)
 Two quantities per concept, kept apart on purpose:
 - **Independence:** who did the thinking (mean of attempt `independence`). This drives the leaf
@@ -644,6 +663,10 @@ the way of it. Rules, for every design:
   scrolls.
 - Screen readers get the verdict through a visually hidden live region instead of the visible list.
 
+*3 Dec 2026:* the first rule is superseded (ADR-6, same date): nothing is underlined while typing.
+The line stays, of fixed height; it is blurred, and silent for screen readers, until the model has
+rated exactly the current text.
+
 ### ADR-15 Judging while typing: measure first, then a cascade (17 Nov 2026, **PROPOSED**)
 ADR-6 keeps the linter (tier 1) on word rules: instant and free. After send, the fast model's
 scale sets the label (ADR-6, 17 Nov note) and Claude picks concepts and reasons. While typing, the
@@ -679,6 +702,14 @@ and the underlines disagree, the score line follows tier 1 and says so on hover.
 rules by at least 10 points of agreement on the team-rated set and its median latency stays under
 1 s; otherwise keep the rules and gate tier 1 to unsure drafts. Train a local model only once a
 labelled set of 500 or more prompts exists (study data needs consent first).
+
+*3 Dec 2026, superseded:* the cascade is dropped before its decision rule was applied. Tier 0
+(rules, word filter) is removed and the fast model is the only judge (ADR-6, same date). The reason
+is not a measured comparison: the team wants one judge that sees the context (an answer to the
+tutor's question is not a delegation), and word rules cannot. The offline numbers above stay in
+`frontend/eval/results/`. Open: the new judge prompt has **not** been run against a real model
+(`npm run eval:linter` with `VITE_API_URL`; the set now has 28 cases in context), and the labels
+are still a draft. Ideas for reliability: `research/judge-suggestions.md`.
 
 ### ADR-16 A revealed guess is judged by meaning, not by shared words (17 Nov 2026, **PROPOSED**)
 At predict → reveal the student types a guess, then sees the answer. Today two things judge it,
@@ -1325,6 +1356,11 @@ never moves anything but the prompt itself.
 
 *Acceptance:* a team-rated set with inter-rater κ reported, the three judges compared on it, and
 ADR-15 decided with those numbers. The same numbers feed R4.
+
+*3 Dec 2026:* the rules and the word filter are removed (ADR-6, ADR-15 superseded), so the three-way
+comparison is moot. Built: the context-aware judge prompt, 28 labelled cases in context, an
+`eval:linter` that runs the model alone. Still open: the team's labels, the first run of the judge
+against a real model, and its agreement numbers in the report.
 
 ### M10 Semantic guess feedback at predict → reveal (BE + FE) ⇢ M3, ADR-16
 - [ ] Backend: task `grade` in the task allowlist (`schemas.py` `Task`), mapped to

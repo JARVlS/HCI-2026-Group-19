@@ -1,4 +1,5 @@
-import { looksLikeQuizAnswer } from '../../lib/classify';
+import { looksLikeQuizAnswer } from '../../lib/quiz';
+import { cutMiddle } from '../../lib/text';
 import type { AnalyzeInput } from '../provider';
 
 /**
@@ -7,7 +8,7 @@ import type { AnalyzeInput } from '../provider';
  * answer follows `TURN_ANALYSIS_SCHEMA` (`schemas/turnAnalysis.ts`). M4 adds examples from our
  * needfinding, a graph subtree chosen per turn, and prompt caching.
  *
- * The linter's label is not sent on purpose: the analysis is the second, independent opinion.
+ * The fast score is not sent on purpose: the analysis is the second, independent opinion.
  */
 export const ANALYZE_SYSTEM = [
   'You judge one message of a student in Arbor, a study chat with an AI tutor. Arbor shows students who did the thinking, and it grows a knowledge graph from the concepts they work on.',
@@ -16,6 +17,7 @@ export const ANALYZE_SYSTEM = [
   '- own: the student brings their own reasoning, claim, prediction, explanation or answer. Example: "I think overfitting means the model memorised the training data instead of the pattern."',
   '- together: the student explores or checks an idea, asks why or how, asks for a hint, or builds on what the tutor said. Example: "Why does a smaller learning rate help? Is it because big steps overshoot?"',
   '- ai: the student hands the work to the AI and asks for a finished answer, summary, solution or text, with no thinking of their own. Example: "Write me a summary of backpropagation for my exam."',
+  "Read the message in the light of the tutor's previous message: an answer to a question the tutor asked there is own, however short (\"idk\", \"yes please\" or \"just tell me\" is not); a follow-up question that builds on or probes what was just said is together, not ai. If the message quotes a question and then answers it, judge the answer.",
   '',
   'Return:',
   "- mode and confidence (0 to 1) for the whole message; 1 to 3 short reasons in plain words (e.g. \"Asks for a finished summary\"); evidence: short quotes copied exactly from the student's message (a few words each), each with the mode it points to and why.",
@@ -24,9 +26,9 @@ export const ANALYZE_SYSTEM = [
   '- subject: only when the conversation has no subject yet, the broad field it belongs to (e.g. "Machine learning", "Biology"): existingId of a subject in the graph, or newLabel. Otherwise null.',
 ].join('\n');
 
-/** Earlier turns are context only; long ones are cut to keep the call small. */
+/** Earlier turns are context only; long ones are cut (start and end kept) to keep the call small. */
 const MAX_TURN_CHARS = 600;
-const cut = (t: string) => (t.length > MAX_TURN_CHARS ? `${t.slice(0, MAX_TURN_CHARS)}…` : t);
+const cut = (t: string) => cutMiddle(t, MAX_TURN_CHARS);
 
 /** The one user message of the `analyze` call: context first, the message to judge last. */
 export function analyzeMessage(input: AnalyzeInput): string {

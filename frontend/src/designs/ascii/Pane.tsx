@@ -460,9 +460,9 @@ function providerNote(p: ProviderChoice) {
 }
 
 const NUDGE_DESC: Record<NudgeLevel, string> = {
-  off: 'no lint, no veil. your messages keep their labels.',
-  gentle: 'a live lint while you type. never in your way.',
-  active: 'the lint, and delegated answers arrive veiled so you can guess first.',
+  off: 'no coaching, no veil. your messages keep their labels.',
+  gentle: 'the tutor coaches by who is thinking. never in your way.',
+  active: 'coaching, and delegated answers arrive veiled so you can guess first.',
 };
 
 function Settings({ open, setOpen }: { open: boolean; setOpen: (o: boolean) => void }) {

@@ -1,11 +1,10 @@
 import { createKeyStore } from '../ai/own/keys';
 import { OwnProvider } from '../ai/own/provider';
 import { parseSetup } from '../ai/own/setup';
-import type { Provider, ScoreResult } from '../ai/provider';
+import type { Provider } from '../ai/provider';
 import { chooseProvider, createProvider, isLiveChoice } from '../ai/providers';
 import { demoFixture } from '../ai/scripted/fixture';
 import { readAccount } from './account';
-import { classify } from './classify';
 import { newConversation } from './chats';
 import type { Id, ISO } from './domain';
 import { cut, eventsOf, type EventEnv, type UsageEvent } from './events';
@@ -18,8 +17,8 @@ import { isBusy, reducer, type Action, type DomainState, type State } from './st
 import { SyncQueue, watchPage, type KeyValue } from './sync';
 import { EventLog, fingerprint } from './telemetry';
 import { resumeStep, TOUR_KEY, type TourHow } from './tour';
-import { isQuizAnswer, retryTurn, revealTurn, sendTurn, type TurnDeps } from './turn';
-import type { Classification, ProviderChoice, Settings } from './types';
+import { retryTurn, revealTurn, sendTurn, type SendInput, type TurnDeps } from './turn';
+import type { ProviderChoice, Settings } from './types';
 
 /**
  * The app without React (IMPLEMENTATION_PLAN.md, M1/M2): initial state from the URL and storage,
@@ -177,8 +176,6 @@ export interface AppOptions {
   page?: { win: EventTarget; doc: EventTarget & { visibilityState: string } } | null;
   newId?: () => Id;
   now?: () => ISO;
-  /** Every judged sent message (live mode): the word filter learns from it (`LiveFilter.learn`). */
-  judged?: TurnDeps['judged'];
   /** The URL hash at start (`#/forest/…`): the first view (ADR-13). */
   hash?: string;
 }
@@ -285,7 +282,7 @@ export function createApp(opts: AppOptions) {
       if (controller === c) controller = null;
     });
   };
-  const deps = (): TurnDeps => ({ provider: provider(), dispatch: store.dispatch, getState: store.getState, newId, now, judged: opts.judged });
+  const deps = (): TurnDeps => ({ provider: provider(), dispatch: store.dispatch, getState: store.getState, newId, now });
 
   const showDemo = (empty: boolean) => store.dispatch({ type: 'hydrate', ...demoWorld(empty) });
 
@@ -331,11 +328,6 @@ export function createApp(opts: AppOptions) {
     // The open chat is empty already: that is the new chat.
     if (s.domain.messagesByConv[active]?.length === 0) return store.dispatch({ type: 'conversationOpen', id: active });
     store.dispatch({ type: 'conversationNew', conversation: newConversation(newId(), now()) });
-  };
-
-  const classifyDraft = (text: string): Classification => {
-    const pq = store.getState().session.pendingQuiz;
-    return classify(text, { pendingQuiz: isQuizAnswer(provider(), text, pq) ? pq : null });
   };
 
   /**
@@ -436,11 +428,11 @@ export function createApp(opts: AppOptions) {
     },
 
     /** Returns the id of the message it sent (undefined: not sent), for the usage log's `compose`. */
-    send(text: string, cls?: Classification, o?: { veil?: boolean; thinking?: ScoreResult }): Id | undefined {
+    send(text: string, o?: Omit<SendInput, 'text'>): Id | undefined {
       const s = store.getState();
       if (isBusy(s.session.turn) || !text.trim()) return;
       if (!s.domain.messagesByConv[s.session.activeConversationId]) return void toast('this chat is still loading');
-      run((signal) => sendTurn(deps(), { text, classification: cls ?? classifyDraft(text), veil: o?.veil, thinking: o?.thinking }, signal));
+      run((signal) => sendTurn(deps(), { ...o, text }, signal));
       // `sendTurn` puts the message into the store before its first await.
       return store.getState().session.turn.userMessageId;
     },
@@ -448,7 +440,6 @@ export function createApp(opts: AppOptions) {
     retry() {
       if (store.getState().session.turn.status === 'error') run((signal) => retryTurn(deps(), signal));
     },
-    classifyDraft,
     jumpTo,
     toast,
     finishOnboarding() {

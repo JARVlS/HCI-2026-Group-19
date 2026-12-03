@@ -19,7 +19,7 @@ export interface Summary {
   texts: Text[];
 }
 
-/** Each member of a union payload made Partial on its own (`hint_hover` has two shapes). */
+/** Each member of a union payload made Partial on its own. */
 type Loose<P> = P extends unknown ? Partial<P> : never;
 type PayloadOf<T extends EventType> = Loose<Extract<UsageEvent, { type: T }>['payload']>;
 
@@ -99,12 +99,15 @@ const DESCRIBE: { [T in EventType]: (p: PayloadOf<T>) => Summary } = {
   squirrel_poke: (p) => s(join(yes(p.dizzy, 'dizzy'))),
   squirrel_tip: (p) => s(join(quote(p.text), p.action && `→ ${word(p.action)}`)),
   draft_rated: (p) => s(join(pct(p.percent), p.mode, p.model, count(p.chars, 'char')), ['draft', p.text]),
-  filter_rated: (p) => s(join(pct(p.percent), p.mode, count(p.words, 'word'), p.from, yes(p.unsure, 'unsure'))),
   draft_paste: (p) => s(join(count(p.chars, 'char'), isNum(p.draftChars) ? `into a draft of ${p.draftChars}` : null), ['pasted', p.text]),
   compose: (p) =>
     s(join(secs(p.ms, 'written in '), count(p.keys, 'key'), count(p.deletes, 'delete'), count(p.pastes, 'paste'), isNum(p.pastedChars) && p.pastedChars > 0 ? `${p.pastedChars} chars pasted` : null)),
   draft_abandoned: (p) => s(join(count(p.chars, 'char')), ['draft', p.text]),
-  hint_hover: (p) => (p.which === 'word' ? s(join(quote(p.word), p.mode, p.reason)) : p.which === 'line' ? s(join('score line', p.mode, pct(p.percent), p.from)) : none()),
+  // Logged before 3 Dec 2026: also the pop-up of an underlined word (`which: 'word'`).
+  hint_hover: (p) => {
+    const old = p as { word?: unknown; reason?: unknown };
+    return p.which === 'line' ? s(join('score line', p.mode, pct(p.percent), p.from)) : s(join(quote(old.word), p.mode, old.reason));
+  },
   message_rest: (p) => s(join(p.role, p.messageId)),
   transcript_copy: (p) => s(join(p.role && `from ${word(p.role)}`, count(p.chars, 'char')), ['copied', p.text]),
   shortcut: (p) => s(join(p.key, p.where && `in ${word(p.where)}`)),

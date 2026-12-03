@@ -217,6 +217,15 @@ function param(name: string) {
 export function G({ score, mode, className = '' }: { score?: number; mode?: Mode; className?: string }) {
   const s = score ?? (mode ? MODE_SCORE[mode] : 0);
   const c = 2 * Math.PI * 2.5;
+  // Neither given: not rated (yet). A dashed ring, so it is never read as one of the three.
+  if (score === undefined && !mode)
+    return (
+      <span className={`a-g ${className}`} aria-hidden="true">
+        <svg viewBox="0 0 12 12">
+          <circle className="a-g-ring is-none" cx="6" cy="6" r="5" strokeDasharray="2.4 2" />
+        </svg>
+      </span>
+    );
   return (
     <span className={`a-g ${className}`} aria-hidden="true">
       <svg viewBox="0 0 12 12">

@@ -1,39 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OwnProvider } from '../ai/own/provider';
 import { DEFAULT_SETUP } from '../ai/own/setup';
-import type { ScoreInput, ScoreResult } from '../ai/provider';
+import type { ChatRequest, Provider, ScoreInput, ScoreResult } from '../ai/provider';
 import { ProviderError } from '../ai/provider';
 import { testStore } from '../test/harness';
 import { biologyProvider, fakeServer, serverMessages, testSession } from '../test/server';
 import { createApp } from './app';
-import { classify } from './classify';
 import type { Message } from './domain';
+import { draftRated, DraftScorer, draftView, endsSentence, MAX_FAILURES, PAUSE_MS, ratable, scoreFnOf, TIMEOUT_MS, type DraftView, type ScoreFn } from './draftScore';
 import { MAX_TEXT } from './events';
-import {
-  adjusted,
-  DELAY_MS,
-  draftContext,
-  draftGauge,
-  draftRated,
-  draftScoreFn,
-  DraftScorer,
-  draftView,
-  MAX_FAILURES,
-  ratable,
-  sendMode,
-  steadyMode,
-  TIMEOUT_MS,
-  type DraftView,
-  type FilterView,
-  type Recent,
-  type ScoreFn,
-  type Steady,
-} from './draftScore';
 import { remoteBackend } from './live';
-import { draftShare } from './modes';
 import { activeMessages } from './state';
-import { sendTurn } from './turn';
-import type { Classification } from './types';
+import { previousReply, SEND_WAIT_MS, sendTurn } from './turn';
 
 interface Call {
   input: ScoreInput;
@@ -57,7 +35,7 @@ function setup(opts?: { ignoreAbort?: boolean }) {
   const model = fakeModel(opts);
   const rated: [string, ScoreResult][] = [];
   const scorer = new DraftScorer(model.score, (text, score) => rated.push([text, score]));
-  return { ...model, rated, scorer, view: (draft: string, recent: Recent = []) => draftView(scorer.snapshot(), draft, recent) };
+  return { ...model, rated, scorer, view: (draft: string, previous: string | null = null) => draftView(scorer.snapshot(), draft, previous) };
 }
 
 /** Let timers and settled promises run. */
@@ -65,69 +43,72 @@ const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const texts = (calls: Call[]) => calls.map((c) => (c.input.question === 'thinking' ? c.input.text : c.input.question));
 
 /** Type a draft and let the pause pass: the call is then in flight. */
-async function typed(s: ReturnType<typeof setup>, draft: string, recent: Recent = []) {
-  s.scorer.update(draft, recent);
-  await wait(DELAY_MS);
+async function typed(s: ReturnType<typeof setup>, draft: string, previous: string | null = null) {
+  s.scorer.update(draft, previous);
+  await wait(PAUSE_MS);
   return s.calls.at(-1)!;
 }
 
-const RULES: Classification = { mode: 'own', confidence: 0.8, reasons: ['States a claim'] };
 /** A view of the composer's model rating: nothing rated unless given. */
-const viewOf = (v: Partial<DraftView>): DraftView => ({ rated: null, earlier: null, anchor: null, canRate: true, unavailable: false, ...v });
+const viewOf = (v: Partial<DraftView>): DraftView => ({ rated: null, earlier: null, miss: null, canRate: true, unavailable: null, ...v });
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('draft scorer: when it asks', () => {
-  it('asks once, DELAY_MS after the last keystroke, about the last text and with the context', async () => {
+  it('not on every keystroke: once, PAUSE_MS after the last one, about the last text after the previous message', async () => {
     const s = setup();
-    const recent: Recent = [
-      { role: 'user', text: 'Why do we have seasons?' },
-      { role: 'assistant', text: 'What do you think causes them?' },
-    ];
     for (const t of ['I thi', 'I think', 'I think the', 'I think the tilt ']) {
-      s.scorer.update(t, recent);
-      await wait(DELAY_MS - 100);
+      s.scorer.update(t, 'What do you think causes them?');
+      await wait(PAUSE_MS - 100);
     }
     expect(s.calls).toHaveLength(0);
     await wait(100);
-    expect(s.calls.map((c) => c.input)).toEqual([{ question: 'thinking', text: 'I think the tilt', recent }]);
+    expect(s.calls.map((c) => c.input)).toEqual([{ question: 'thinking', text: 'I think the tilt', previous: 'What do you think causes them?' }]);
   });
 
-  it('no call for an empty draft, a single word or a command', async () => {
+  it('at once when the draft ends a sentence, with a closing quote, bracket or space after it', () => {
+    for (const t of ['It tilts.', 'Why? ', 'No!', 'He said "no." ', 'So (maybe not.) ', 'Und warum?“', 'I wonder…']) expect([t, endsSentence(t)]).toEqual([t, true]);
+    for (const t of ['It tilts', 'a, b,', 'see:', 'He said "no"', '3.1 ', '']) expect([t, endsSentence(t)]).toEqual([t, false]);
     const s = setup();
-    for (const t of ['', '   ', 'hello', '  hello  ', '/nudge off', '/quiz the seasons please']) s.scorer.update(t, []);
-    await wait(DELAY_MS * 3);
-    expect(s.calls).toHaveLength(0);
-    expect([ratable('hello there'), ratable('hello'), ratable('/hint why is it'), ratable('')]).toEqual([true, false, false, false]);
-    await typed(s, 'hello there');
-    expect(texts(s.calls)).toEqual(['hello there']);
+    s.scorer.update('Why does it tilt?', null);
+    expect(texts(s.calls)).toEqual(['Why does it tilt?']); // no waiting
   });
 
-  it('never rates the same text in the same context twice in a row (trailing spaces, typing and deleting back)', async () => {
+  it('no call for an empty draft or a command; one word is enough (a short answer to a question)', async () => {
+    const s = setup();
+    for (const t of ['', '   ', '/nudge off', '/hint why.']) s.scorer.update(t, null);
+    await wait(PAUSE_MS * 3);
+    expect(s.calls).toHaveLength(0);
+    expect([ratable('42'), ratable('hello there'), ratable('/hint why is it'), ratable(' ')]).toEqual([true, true, false, false]);
+    await typed(s, '42', 'What is six times seven?');
+    expect(texts(s.calls)).toEqual(['42']);
+  });
+
+  it('never rates the same text after the same message twice (trailing spaces, typing and deleting back)', async () => {
     const s = setup();
     (await typed(s, 'I will do nothing myself')).answer({ p: 0, model: 'fast' });
     await wait();
-    s.scorer.update('I will do nothing myself ', []);
-    await wait(DELAY_MS * 2);
-    s.scorer.update('I will do nothing myself!', []);
-    await wait(DELAY_MS - 100);
-    s.scorer.update('I will do nothing myself', []);
-    await wait(DELAY_MS * 2);
+    s.scorer.update('I will do nothing myself ', null);
+    await wait(PAUSE_MS * 2);
+    s.scorer.update('I will do nothing myself now', null);
+    await wait(PAUSE_MS - 100);
+    s.scorer.update('I will do nothing myself', null);
+    await wait(PAUSE_MS * 2);
     expect(texts(s.calls)).toEqual(['I will do nothing myself']);
     expect(s.view('I will do nothing myself').rated).toEqual({ p: 0, model: 'fast' });
   });
 
-  it('a new context (a reply finished, another chat) rates the same text again; meanwhile the old rating is the earlier one', async () => {
+  it('another previous message (a reply finished, another chat) rates the same text again; meanwhile the old rating is only the earlier one', async () => {
     const s = setup();
     (await typed(s, 'yes because of the tilt')).answer({ p: 0.75 });
     await wait();
-    const recent: Recent = [{ role: 'assistant', text: 'Is it the distance?' }];
-    expect(s.view('yes because of the tilt', recent)).toMatchObject({ rated: null, earlier: { p: 0.75 } });
-    (await typed(s, 'yes because of the tilt', recent)).answer({ p: 1 });
+    const previous = 'Is it the distance?';
+    expect(s.view('yes because of the tilt', previous)).toMatchObject({ rated: null, earlier: { p: 0.75 } });
+    (await typed(s, 'yes because of the tilt', previous)).answer({ p: 1 });
     await wait();
-    expect(s.calls.map((c) => c.input.question === 'thinking' && c.input.recent)).toEqual([[], recent]);
-    expect(s.view('yes because of the tilt', recent).rated).toEqual({ p: 1 });
+    expect(s.calls.map((c) => c.input.question === 'thinking' && c.input.previous)).toEqual([null, previous]);
+    expect(s.view('yes because of the tilt', previous).rated).toEqual({ p: 1 });
   });
 });
 
@@ -135,9 +116,9 @@ describe('draft scorer: aborts, stale answers and timeouts', () => {
   it('a keystroke aborts the call in flight, and the next pause asks about the new text', async () => {
     const s = setup();
     const first = await typed(s, 'I think the');
-    s.scorer.update('I think the tilt', []);
+    s.scorer.update('I think the tilt', null);
     expect(first.signal.aborted).toBe(true);
-    await wait(DELAY_MS);
+    await wait(PAUSE_MS);
     expect(texts(s.calls)).toEqual(['I think the', 'I think the tilt']);
     expect(s.calls[1].signal.aborted).toBe(false);
   });
@@ -156,7 +137,7 @@ describe('draft scorer: aborts, stale answers and timeouts', () => {
     expect(s.rated).toEqual([['I think the tilt', { p: 0.75 }]]);
     expect(draftRated('I think the tilt', { p: 0.75, model: 'fast' })).toEqual({ type: 'draft_rated', payload: { text: 'I think the tilt', percent: 75, mode: 'own', model: 'fast', chars: 16 } });
     for (let i = 0; i < MAX_FAILURES + 1; i++) await typed(s, `draft number ${i}`);
-    expect(s.scorer.snapshot().unavailable).toBe(false);
+    expect(s.scorer.snapshot().unavailable).toBeNull();
   });
 
   it('draft_rated: a draft longer than MAX_TEXT is cut, its length is the real one', () => {
@@ -164,7 +145,7 @@ describe('draft scorer: aborts, stale answers and timeouts', () => {
     expect([payload.text.length, payload.chars]).toEqual([MAX_TEXT, MAX_TEXT + 1]);
   });
 
-  it(`gives up after ${TIMEOUT_MS} ms and keeps what was shown; slow calls do not stop the model`, async () => {
+  it(`gives up after ${TIMEOUT_MS} ms; slow calls do not stop the model`, async () => {
     const s = setup();
     (await typed(s, 'I think the')).answer({ p: 0.5 });
     await wait();
@@ -174,28 +155,26 @@ describe('draft scorer: aborts, stale answers and timeouts', () => {
       expect(call.signal.aborted).toBe(false);
       await wait(1);
       expect(call.signal.aborted).toBe(true);
-      // The line keeps the earlier rating (dimmed), no error.
-      expect(s.view(t)).toEqual(viewOf({ earlier: { p: 0.5 }, anchor: { text: 'I think the', score: { p: 0.5 } } }));
+      // No readable number for this draft, only the earlier one to blur.
+      expect(s.view(t)).toEqual(viewOf({ earlier: { p: 0.5 }, miss: 'failed' }));
     }
     expect(s.calls).toHaveLength(4);
   });
 });
 
-describe('draft scorer: a model that fails', () => {
-  it(`stops asking after ${MAX_FAILURES} failures in a row; the view falls back to the word rules and says why`, async () => {
+describe('draft scorer: a model that fails or has no rating', () => {
+  it(`stops asking after ${MAX_FAILURES} failures in a row`, async () => {
     const s = setup();
     (await typed(s, 'I think the')).answer({ p: 0.5 });
     await wait();
     (await typed(s, 'I think the tilt')).fail(new ProviderError('FAST_API_KEY is not set.', 'upstream'));
     await wait();
-    expect(s.view('I think the tilt')).toMatchObject({ earlier: { p: 0.5 }, unavailable: false });
+    expect(s.view('I think the tilt')).toMatchObject({ rated: null, miss: 'failed', unavailable: null });
     (await typed(s, 'I think the tilt matters')).fail(new ProviderError('FAST_API_KEY is not set.', 'upstream'));
     await wait();
-    expect(s.view('I think the tilt matters')).toEqual(viewOf({ unavailable: true }));
-    // Even the text it rated: the rules decide from now on.
-    expect(s.view('I think the').rated).toBeNull();
+    expect(s.view('I think the tilt matters')).toMatchObject({ rated: null, unavailable: 'failed' });
     await typed(s, 'I think the tilt matters most');
-    await wait(DELAY_MS * 3);
+    await wait(PAUSE_MS * 3);
     expect(s.calls).toHaveLength(3);
   });
 
@@ -207,192 +186,216 @@ describe('draft scorer: a model that fails', () => {
     await wait();
     (await typed(s, 'one two three four')).fail(new Error('500'));
     await wait();
-    expect(s.scorer.snapshot().unavailable).toBe(false);
+    expect(s.scorer.snapshot().unavailable).toBeNull();
     await typed(s, 'one two three four five');
     expect(s.calls).toHaveLength(4);
   });
+
+  it('a model without token probabilities says so after one call', async () => {
+    const s = setup();
+    (await typed(s, 'one two')).fail(new ProviderError('no logprobs', 'no_scores'));
+    await wait();
+    expect(s.view('one two')).toMatchObject({ unavailable: 'no_scores' });
+    await typed(s, 'one two three');
+    expect(s.calls).toHaveLength(1);
+  });
+
+  it('not in the demo fixture (`unrated`) is no failure, however often', async () => {
+    const s = setup();
+    for (let i = 0; i < MAX_FAILURES + 2; i++) {
+      (await typed(s, `draft number ${i}`)).fail(new ProviderError('not rated in demo', 'unrated'));
+      await wait();
+    }
+    expect(s.view(`draft number ${MAX_FAILURES + 1}`)).toEqual(viewOf({ miss: 'unrated' }));
+    expect(s.calls).toHaveLength(MAX_FAILURES + 2);
+  });
 });
 
-describe('draft view and gauge', () => {
-  it('the rating of exactly this draft, the earlier one while a newer draft waits, none for a short draft or after clearing', async () => {
+describe('draft view and hand-over', () => {
+  it('readable only for exactly this draft; an earlier rating only to blur; a cleared prompt starts afresh', async () => {
     const s = setup();
     expect(s.view('I think the')).toEqual(viewOf({}));
     (await typed(s, 'I think the')).answer({ p: 0.5, model: 'fast' });
     await wait();
     expect(s.view('  I think the ')).toMatchObject({ rated: { p: 0.5, model: 'fast' }, earlier: null });
     expect(s.view('I think the tilt')).toMatchObject({ rated: null, earlier: { p: 0.5, model: 'fast' } });
-    // Nothing is coming for a single word or a command: the word rules, not an old rating.
-    expect(s.view('I')).toMatchObject({ rated: null, earlier: null });
-    expect(s.view('/nudge off')).toMatchObject({ rated: null, earlier: null });
-    // Sent or cleared: the next draft starts from the rules.
-    s.scorer.update('', []);
-    expect(s.view('I think the')).toMatchObject({ rated: null, earlier: null });
-    expect(draftView(null, 'I think the', [])).toEqual(viewOf({ canRate: false }));
+    s.scorer.update('', null);
+    expect(s.view('I think the')).toEqual(viewOf({}));
+    expect(draftView(null, 'I think the', null)).toEqual(viewOf({ canRate: false }));
   });
 
-  it('labels a model rating by the thresholds of a sent message; the word rules keep their split', () => {
-    const at = (p: number) => draftGauge(RULES, viewOf({ rated: { p } }));
-    expect([0, 0.2, 0.24, 0.46, 0.66, 0.67, 0.75, 1].map((p) => at(p).mode)).toEqual(['ai', 'ai', 'together', 'together', 'together', 'own', 'own', 'own']);
-    expect(at(0)).toEqual({ mode: 'ai', you: 0, from: 'model' });
-    expect(draftGauge(RULES, viewOf({ earlier: { p: 0.75 } }))).toEqual({ mode: 'own', you: 0.75, from: 'earlier' });
-    expect(draftGauge(RULES, viewOf({}))).toEqual({ mode: 'own', you: draftShare('own', 0.8), from: 'rules' });
-  });
-
-  it('at send only a rating of exactly this text decides the label; an earlier one does not', () => {
-    expect(sendMode(RULES, viewOf({ rated: { p: 0 } }))).toBe('ai');
-    expect(sendMode(RULES, viewOf({ earlier: { p: 0 } }))).toBe('own');
-  });
-
-  it("the context is the chat's finished messages, as the turn sends them", () => {
-    const m = (role: 'user' | 'assistant', text: string, extra: Partial<Message> = {}): Message => ({ id: text, role, text, conceptIds: [], conversationId: 'c', createdAt: '', ...extra });
-    const messages = [m('user', 'a'), m('assistant', 'b'), m('user', 'c'), m('assistant', 'failed', { error: 'x' }), m('user', 'd'), m('assistant', 'e'), m('user', 'f'), m('assistant', 'streaming', { streaming: true })];
-    // The last four, without the failed reply and the one still streaming.
-    expect(draftContext(messages)).toEqual([
-      { role: 'user', text: 'c' },
-      { role: 'user', text: 'd' },
-      { role: 'assistant', text: 'e' },
-      { role: 'user', text: 'f' },
-    ]);
-  });
-});
-
-describe('the word filter below the model (instant tier)', () => {
-  const filter = (you: number, anchorYou: number | null = null, unsure = false): FilterView => ({ you, unsure, anchorYou });
-
-  it('the anchor: the last rating while the draft still starts with its text, in the same chat', async () => {
+  it('take: the call for exactly this text goes to the turn and is not aborted when the prompt clears', async () => {
     const s = setup();
-    (await typed(s, 'I think the')).answer({ p: 0.5 });
-    await wait();
-    expect(s.view('I think the tilt').anchor).toEqual({ text: 'I think the', score: { p: 0.5 } });
-    // Earlier words edited, another chat, or the rated text itself: no anchor.
-    expect(s.view('We think the tilt').anchor).toBeNull();
-    expect(s.view('I think the tilt', [{ role: 'assistant', text: 'Why?' }]).anchor).toBeNull();
-    expect(s.view('I think the ').anchor).toBeNull();
+    const call = await typed(s, 'because it tilts', 'Why?');
+    expect(s.scorer.take('because it tilts', 'Why else?')).toBeNull();
+    expect(s.scorer.take('because it tilt', 'Why?')).toBeNull();
+    const answer = s.scorer.take(' because it tilts ', 'Why?')!;
+    s.scorer.update('', 'Why?');
+    expect(call.signal.aborted).toBe(false);
+    call.answer({ p: 0.75 });
+    await expect(answer).resolves.toEqual({ p: 0.75 });
+    // Still in its pause: nothing to hand over, and the pause is dropped.
+    s.scorer.update('another one', null);
+    expect(s.scorer.take('another one', null)).toBeNull();
+    await wait(PAUSE_MS * 2);
+    expect(s.calls).toHaveLength(1);
   });
 
-  it("a rating of exactly this draft wins; after it, the model's number moves by what the filter thinks the new words changed", () => {
-    const anchor = { text: 'I will do nothing myself', score: { p: 0.1 } };
-    expect(draftGauge(RULES, viewOf({ rated: { p: 0.9 } }), filter(0.2))).toEqual({ mode: 'own', you: 0.9, from: 'model' });
-    const g = draftGauge(RULES, viewOf({ earlier: anchor.score, anchor }), filter(0.6, 0.15));
-    expect(g.from).toBe('adjusted');
-    expect(g.you).toBeCloseTo(0.1 + (0.6 - 0.15));
-    expect(g.mode).toBe('together');
-    // Kept in 0..1.
-    expect([adjusted(0.9, 0.9, 0.2), adjusted(0.1, 0, 0.5)]).toEqual([1, 0]);
-  });
-
-  it('without an anchor the filter alone (and whether it is unsure); without the filter the line is as before', () => {
-    const earlier = { p: 0.75 };
-    expect(draftGauge(RULES, viewOf({ earlier }), filter(0.1, null, true))).toEqual({ mode: 'ai', you: 0.1, from: 'filter', unsure: true });
-    // An anchor whose filter number is missing is no anchor.
-    expect(draftGauge(RULES, viewOf({ earlier, anchor: { text: 'a b', score: earlier } }), filter(0.5))).toMatchObject({ from: 'filter', unsure: false });
-    expect(draftGauge(RULES, viewOf({ earlier }), null)).toEqual({ mode: 'own', you: 0.75, from: 'earlier' });
-    expect(draftGauge(RULES, viewOf({}), null).from).toBe('rules');
-  });
-
-  it('the label changes only after a new label held for two word updates in a row; the first one and a model rating show at once', () => {
-    const run = (labels: ('own' | 'together' | 'ai')[]) => {
-      let st: Steady | null = null;
-      return labels.map((m) => (st = steadyMode(st, m)).shown);
-    };
-    expect(run(['ai', 'together', 'together', 'together'])).toEqual(['ai', 'ai', 'together', 'together']);
-    // A one-word blip never shows; a second new label starts its own count.
-    expect(run(['own', 'together', 'own', 'ai', 'together', 'together'])).toEqual(['own', 'own', 'own', 'own', 'own', 'together']);
-    expect(steadyMode({ shown: 'own', waiting: null }, 'ai', true)).toEqual({ shown: 'ai', waiting: null });
-  });
-
-  it('at send: a model rating of exactly the text, else the steady label after the whole draft as the last word, else the rules', () => {
-    const steady: Steady = { shown: 'together', waiting: 'ai' };
-    const whole = (you: number, newWord: boolean) => ({ gauge: draftGauge(RULES, viewOf({}), filter(you)), steady, newWord });
-    expect(sendMode(RULES, viewOf({ rated: { p: 0.9 } }), whole(0, true))).toBe('own');
-    // The last word confirms the waiting label: veiled as "ai". Without a new word, the line's label stands.
-    expect(sendMode(RULES, viewOf({}), whole(0.05, true))).toBe('ai');
-    expect(sendMode(RULES, viewOf({}), whole(0.05, false))).toBe('together');
-    // A first rating at send shows at once; no filter: the word rules, as before.
-    expect(sendMode(RULES, viewOf({}), { ...whole(0.05, true), steady: null })).toBe('ai');
-    expect(sendMode(RULES, viewOf({}), { gauge: draftGauge(RULES, viewOf({}), null), steady, newWord: true })).toBe('own');
+  it("the only context is the tutor's last reply the student could read", () => {
+    const m = (role: 'user' | 'assistant', text: string, extra: Partial<Message> = {}): Message => ({ id: text, role, text, conceptIds: [], conversationId: 'c', createdAt: '', ...extra });
+    expect(previousReply([])).toBeNull();
+    expect(previousReply([m('user', 'hi')])).toBeNull();
+    const chat = [m('user', 'a'), m('assistant', 'first reply'), m('user', 'c'), m('assistant', 'second reply'), m('user', 'd')];
+    expect(previousReply(chat)).toBe('second reply');
+    expect(previousReply([...chat, m('assistant', 'failed', { error: 'x' }), m('assistant', 'half', { streaming: true }), m('assistant', 'hidden', { veiled: true })])).toBe('second reply');
   });
 });
 
 describe('who can rate drafts', () => {
-  it('only a provider with a fast model: not the demo, not an own model with scores off', async () => {
+  it('every provider with a score: the live ones and the demo fixture, not an own model with scores off', () => {
     const app = (search: string) => createApp({ params: new URLSearchParams(search), storage: null, backend: remoteBackend(testSession()), page: null });
-    expect(draftScoreFn(app('?demo=1').provider())).toBeNull();
-    expect(draftScoreFn(app('?provider=scripted').provider())).toBeNull();
-    expect(draftScoreFn(app('?provider=arbor').provider())).toBeTypeOf('function');
+    expect(scoreFnOf(app('?demo=1').provider())).toBeTypeOf('function');
+    expect(scoreFnOf(app('?provider=arbor').provider())).toBeTypeOf('function');
     const own = (scores: 'same' | 'off') => new OwnProvider(() => ({ setup: { ...DEFAULT_SETUP, scores }, keys: {} }));
-    expect(draftScoreFn(own('off'))).toBeNull();
-    expect(draftScoreFn(own('same'))).toBeTypeOf('function');
+    expect(scoreFnOf(own('off'))).toBeNull();
+    expect(scoreFnOf(own('same'))).toBeTypeOf('function');
   });
 
-  it('the function asks the provider itself', async () => {
-    const score = vi.fn(async () => ({ p: 0.25 }));
-    const fn = draftScoreFn({ ...biologyProvider(), score })!;
-    const input = { question: 'thinking' as const, text: 'Why is the sky blue?', recent: [] };
-    const signal = new AbortController().signal;
-    expect(await fn(input, signal)).toEqual({ p: 0.25 });
-    expect(score).toHaveBeenCalledWith(input, signal);
+  it('the demo rates its own prompts from the fixture, labelled as such, and nothing else', async () => {
+    const demo = createApp({ params: new URLSearchParams('?demo=1'), storage: null, backend: remoteBackend(testSession()), page: null }).provider();
+    const ask = (text: string) => demo.score!({ question: 'thinking', text, previous: null }, new AbortController().signal);
+    expect(await ask('What is dropout?')).toEqual({ p: 0, model: 'demo fixture' });
+    await expect(ask('Why is the sky blue?')).rejects.toMatchObject({ code: 'unrated' });
   });
 });
 
-describe('send with a rating from the composer', () => {
-  const TEXT = 'I think you could just write the essay for me';
-  const DIST = { '1': 0.9, '2': 0.1, '3': 0, '4': 0, '5': 0 };
+/** A live-like provider whose thinking score the test answers by hand; `requests`: what the tutor was asked. */
+function scored() {
+  const model = fakeModel();
+  const requests: ChatRequest[] = [];
+  const bio = biologyProvider();
+  const provider: Provider = {
+    ...bio,
+    score: model.score,
+    chat: (req, onDelta, signal) => (requests.push(req), bio.chat(req, onDelta, signal)),
+  };
+  const t = testStore({ fresh: true, provider });
+  const send = (text: string, more: Partial<Parameters<typeof sendTurn>[1]> = {}, signal = new AbortController().signal) =>
+    sendTurn(t.deps, { text, veilDelegated: true, ...more }, signal);
+  return { ...model, requests, t, send };
+}
 
-  it("the rating's distribution teaches the word filter once and is never stored; a turn's own score does the same", async () => {
-    const s = setup();
-    (await typed(s, TEXT)).answer({ p: 0.025, model: 'fast', distribution: DIST });
-    await wait();
-    const rated = s.view(TEXT).rated!;
-    expect(rated.distribution).toEqual(DIST);
+const TEXT = 'I think you could just write the essay for me';
 
-    const judged = vi.fn();
-    const score = vi.fn(async () => ({ p: 0.5, model: 'fast', distribution: { '1': 0, '2': 0, '3': 1, '4': 0, '5': 0 } }));
-    const t = testStore({ fresh: true, provider: { ...biologyProvider(), score } });
-    const deps = { ...t.deps, judged };
-    await sendTurn(deps, { text: TEXT, classification: classify(TEXT), thinking: rated }, new AbortController().signal);
-    expect(score).not.toHaveBeenCalled();
-    expect(t.messages()[0].scores).toEqual({ thinking: { p: 0.025, model: 'fast' } });
-    expect(judged.mock.calls).toEqual([[{ question: 'thinking', text: TEXT, recent: [] }, DIST]]);
-
-    // No rating from the composer: the turn's score teaches it when it lands, with the chat as context.
-    await sendTurn(deps, { text: 'Why do vaccines need boosters?', classification: classify('Why do vaccines need boosters?') }, new AbortController().signal);
-    expect(judged).toHaveBeenCalledTimes(2);
-    expect(judged.mock.calls[1][0]).toMatchObject({ question: 'thinking', text: 'Why do vaccines need boosters?', recent: [{ role: 'user', text: TEXT }, { role: 'assistant' }] });
-    expect(t.messages()[2].scores).toEqual({ thinking: { p: 0.5, model: 'fast' } });
-
-    // A score without a distribution (a provider that has none) teaches nothing.
-    score.mockResolvedValueOnce({ p: 0.5, model: 'fast' } as never);
-    await sendTurn(deps, { text: 'And the flu shot?', classification: classify('And the flu shot?') }, new AbortController().signal);
-    expect(judged).toHaveBeenCalledTimes(2);
+describe('send: the judge decides the label, the tutor and the veil', () => {
+  it('a rating from the composer: no second call; label, tutor and veil go by it', async () => {
+    const s = scored();
+    await s.send(TEXT, { thinking: { p: 0, model: 'fast', distribution: { '1': 1 } } });
+    expect(s.calls).toHaveLength(0);
+    const [user, reply] = s.t.messages();
+    // The number and the model are stored, nothing else.
+    expect(user).toMatchObject({ classification: { mode: 'ai' }, analysis: 'done' });
+    expect(user.scores!.thinking).toEqual({ p: 0, model: 'fast' });
+    expect(s.requests[0].context.mode).toBe('ai');
+    expect(reply.veiled).toBe(true);
+    expect(s.t.state.domain.attempts.map((a) => [a.mode, a.independence])).toEqual([['ai', 0]]);
   });
 
-  it('the turn takes it: no second score call, the model label decides (veiled), the same score shape as a turn stores', async () => {
-    const rules = classify(TEXT);
-    expect(rules.mode).not.toBe('ai');
-    // The composer: the model rates the draft as it is typed.
-    const s = setup();
-    (await typed(s, TEXT)).answer({ p: 0, model: 'fast' });
+  it('no rating yet: the message is there at once, unlabelled; the tutor is asked once the score has landed', async () => {
+    const s = scored();
+    const sent = s.send(TEXT);
+    expect(s.t.messages()).toMatchObject([{ role: 'user', text: TEXT, scores: { thinking: 'pending' } }]);
+    expect(s.t.messages()[0].classification).toBeUndefined();
+    await wait(SEND_WAIT_MS - 100);
+    expect(s.requests).toHaveLength(0);
+    s.calls[0].answer({ p: 0 });
     await wait();
-    const v = s.view(TEXT);
-    expect(sendMode(rules, v)).toBe('ai');
+    await sent;
+    expect(s.requests[0].context.mode).toBe('ai');
+    expect(s.t.messages()[1].veiled).toBe(true);
+  });
 
-    const score = vi.fn(async () => ({ p: 0.5, model: 'fast' }));
-    const t = testStore({ fresh: true, provider: { ...biologyProvider(), score } });
-    await sendTurn(t.deps, { text: TEXT, classification: rules, veil: true, thinking: v.rated! }, new AbortController().signal);
-    expect(score).not.toHaveBeenCalled();
-    // The message arrives labelled by the model (the rules' reasons stay until the analysis lands)…
-    const sent = t.actions.find((a) => a.type === 'user');
-    expect(sent?.type === 'user' && sent.msg).toMatchObject({ scores: { thinking: { p: 0, model: 'fast' } }, classification: { mode: 'ai', reasons: rules.reasons } });
-    // …and keeps that label after the analysis, as with a score from the turn.
-    const [user, reply] = t.messages();
-    expect(user).toMatchObject({ scores: { thinking: { p: 0, model: 'fast' } }, classification: { mode: 'ai' }, analysis: 'done' });
-    expect(reply.veiled).toBe(true);
-    expect(t.state.domain.attempts.map((a) => [a.mode, a.independence])).toEqual([['ai', 0]]);
+  it(`after ${SEND_WAIT_MS} ms it goes without: no label, no veil; a late score labels the message`, async () => {
+    const s = scored();
+    const sent = s.send(TEXT);
+    await wait(SEND_WAIT_MS - 1);
+    expect(s.requests).toHaveLength(0);
+    await wait(1);
+    expect(s.requests[0].context.mode).toBeNull();
+    expect(s.t.messages()[1].veiled).toBeUndefined();
+    s.calls[0].answer({ p: 0.9 });
+    await sent;
+    expect(s.t.messages()[0]).toMatchObject({ scores: { thinking: { p: 0.9 } }, classification: { mode: 'own' } });
+    expect(s.t.messages()[1].veiled).toBeUndefined();
+  });
 
-    // Without a rating, the turn asks as before.
-    await sendTurn(t.deps, { text: 'Why do vaccines need boosters?', classification: classify('Why do vaccines need boosters?') }, new AbortController().signal);
-    expect(score).toHaveBeenCalledTimes(1);
+  it('predict → reveal off: a delegating message is not veiled', async () => {
+    const s = scored();
+    await s.send(TEXT, { veilDelegated: false, thinking: { p: 0 } });
+    expect(s.t.messages()[1].veiled).toBeUndefined();
+  });
+
+  it('stop ends the wait: no tutor call, and the score still lands', async () => {
+    const s = scored();
+    const stop = new AbortController();
+    const sent = s.send(TEXT, {}, stop.signal);
+    await wait(100);
+    stop.abort();
+    await wait();
+    expect(s.requests).toHaveLength(0);
+    expect(s.t.state.session.turn).toEqual({ status: 'idle' });
+    s.calls[0].answer({ p: 0.5 });
+    await sent;
+    expect(s.t.messages()).toMatchObject([{ scores: { thinking: { p: 0.5 } }, classification: { mode: 'together' } }]);
+  });
+
+  it("the composer's call on its way is taken over, not repeated", async () => {
+    const s = scored();
+    let answer!: (r: ScoreResult) => void;
+    const sent = s.send(TEXT, { rating: new Promise<ScoreResult>((r) => (answer = r)) });
+    answer({ p: 0.25 });
+    await sent;
+    expect(s.calls).toHaveLength(0);
+    expect(s.t.messages()[0].scores).toEqual({ thinking: { p: 0.25 } });
+  });
+
+  it('a failed score call is asked once more (also a taken-over one), so the message gets its score', async () => {
+    const s = scored();
+    const sent = s.send(TEXT, { rating: Promise.reject(new ProviderError('timed out', 'aborted')) });
+    await wait();
+    s.calls[0].answer({ p: 0.5 });
+    await sent;
+    expect(s.t.messages()[0].scores).toEqual({ thinking: { p: 0.5 } });
+
+    const t = scored();
+    const failing = t.send(TEXT);
+    t.calls[0].fail(new ProviderError('upstream', 'upstream'));
+    await wait();
+    t.calls[1].fail(new ProviderError('upstream', 'upstream'));
+    await failing;
+    expect(t.calls).toHaveLength(2);
+    expect(t.t.messages()[0].scores).toEqual({ thinking: 'failed' });
+    // The analysis, a model too, still labels it.
+    expect(t.t.messages()[0].classification).toMatchObject({ mode: 'own', reasons: ['states a claim'] });
+  });
+
+  it('no judgement for it (`unrated`): no score, not "failed", no second call', async () => {
+    const s = scored();
+    const sent = s.send(TEXT);
+    s.calls[0].fail(new ProviderError('not rated in demo', 'unrated'));
+    await sent;
+    expect(s.calls).toHaveLength(1);
+    expect(s.t.messages()[0].scores).toBeUndefined();
+  });
+
+  it("the turn's score reads the tutor's previous reply, and only that", async () => {
+    const s = scored();
+    await s.send(TEXT, { thinking: { p: 0 }, veilDelegated: false });
+    const second = s.send('Because the body remembers it');
+    await wait();
+    expect(s.calls[0].input).toEqual({ question: 'thinking', text: 'Because the body remembers it', previous: 'Vaccines show the body a harmless copy.' });
+    s.calls[0].answer({ p: 1 });
+    await second;
   });
 
   it('through the app: the rating is saved with the message, and the provider is not asked', async () => {
@@ -407,7 +410,7 @@ describe('send with a rating from the composer', () => {
     });
     a.start();
     await wait(2000);
-    a.send(TEXT, classify(TEXT), { veil: true, thinking: { p: 0, model: 'fast' } });
+    a.send(TEXT, { veilDelegated: true, thinking: { p: 0, model: 'fast' } });
     await wait(2000);
     expect(score).not.toHaveBeenCalled();
     const chat = a.store.getState().session.activeConversationId;

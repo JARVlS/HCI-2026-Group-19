@@ -1,8 +1,8 @@
+import { DEMO_MODEL, demoRating } from '../../data/demoRatings';
 import { CONCEPT_BY_ID, LIVE_TREE } from '../../data/scenario';
-import { quotesOf } from '../../lib/evidence';
-import { MODE_SCORE } from '../../lib/modes';
-import type { AnalyzeInput, ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, TurnContext } from '../provider';
-import { sleep } from '../provider';
+import { MODE_SCORE, thinkingMode } from '../../lib/modes';
+import type { AnalyzeInput, ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, ScoreInput, ScoreResult, TurnContext } from '../provider';
+import { ProviderError, sleep } from '../provider';
 import type { TurnAnalysis } from '../schemas/turnAnalysis';
 import { gradeQuizAnswer, looksLikeQuizAnswer, respond } from './engine';
 
@@ -18,10 +18,11 @@ export interface ScriptedTiming {
 const DEMO_TIMING: ScriptedTiming = { think: [650, 1050], tick: 28, tokensPerTick: 4 };
 
 /**
- * The "Wizard of Oz" assistant behind the Provider seam: scripted replies (`engine.ts`), the
- * rule-based classifier as its analysis, and fake streaming. Offline, deterministic apart from
- * the think pause, and the default until the backend relay lands (M3). Also the fallback for
- * demos (`?demo=1`, M2) and the fake provider in tests (timing 0).
+ * The "Wizard of Oz" assistant behind the Provider seam: scripted replies (`engine.ts`), fixture
+ * ratings of its own demo prompts (`data/demoRatings.ts`, demo data, not a judge), and fake
+ * streaming. Offline, deterministic apart from the think pause, and the default until the backend
+ * relay lands (M3). Also the fallback for demos (`?demo=1`, M2) and the fake provider in tests
+ * (timing 0).
  */
 export class ScriptedProvider implements Provider {
   readonly kind = 'scripted' as const;
@@ -55,13 +56,16 @@ export class ScriptedProvider implements Provider {
     return this.analyze(input) as JsonTasks[K]['output'];
   }
 
-  /** The linter's label, applied to every concept the scripted reply touched. */
+  /** The fixture's rating, applied to every concept the scripted reply touched. Not rated: no label and no leaf. */
   private analyze(input: AnalyzeInput): TurnAnalysis {
-    const { pendingQuiz, result } = this.reply(input.text, input.context);
-    const { mode, confidence, reasons } = input.linter;
+    const rating = demoRating(input.text);
+    if (!rating) return { concepts: [] };
+    const mode = thinkingMode(rating.p);
+    const { pendingQuiz, result } = this.reply(input.text, { ...input.context, mode });
     const correctness = pendingQuiz ? gradeQuizAnswer(input.text, pendingQuiz) : null;
+    const evidence = rating.quote ? [{ quote: rating.quote, mode, reason: rating.reason }] : [];
     return {
-      message: { mode, confidence, reasons, evidence: quotesOf(input.text, input.linter.evidence ?? []) },
+      message: { mode, confidence: 1, reasons: [rating.reason], evidence },
       concepts: result.concepts.map((c) => ({
         ref: CONCEPT_BY_ID[c.id]
           ? { existingId: c.id }
@@ -69,10 +73,22 @@ export class ScriptedProvider implements Provider {
         mode,
         independence: MODE_SCORE[mode],
         correctness,
-        confidence,
-        reason: reasons[0] ?? '',
+        confidence: 1,
+        reason: rating.reason,
       })),
     };
+  }
+
+  /**
+   * DEMO DATA, not a judge: the fixture's rating of one of the demo's own prompts, and a revealed
+   * guess counts as thinking together. Everything else is "not rated in demo" (`unrated`).
+   */
+  async score(input: ScoreInput, signal: AbortSignal): Promise<ScoreResult> {
+    if (signal.aborted) throw new ProviderError('stopped', 'aborted');
+    if (input.question === 'guess' && input.guess.trim()) return { p: MODE_SCORE.together, model: DEMO_MODEL };
+    const rating = input.question === 'thinking' ? demoRating(input.text) : null;
+    if (rating) return { p: rating.p, model: DEMO_MODEL };
+    throw new ProviderError('not rated in demo', 'unrated');
   }
 
   canQuiz(conceptId: string) {

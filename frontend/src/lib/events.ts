@@ -1,13 +1,12 @@
 import { ROLES, type OwnSetup } from '../ai/own/setup';
 import { isLiveChoice } from '../ai/providers';
-import { looksLikeQuizAnswer } from './classify';
-import type { DraftGauge } from './draftScore';
 import type { Id, Message } from './domain';
 import { liveAttempts, treeOfConcept } from './links';
 import { sheetOf, type NavVia, type ViewKind } from './nav';
 import type { TourHow } from './tour';
 import { pct } from './modes';
 import { treeLeaves } from './project';
+import { looksLikeQuizAnswer } from './quiz';
 import { isScore } from './scores';
 import { findMessage, type Action, type State, type UiState } from './state';
 import type { Mode, ProviderChoice, ScoreKey, Settings, Theme } from './types';
@@ -72,7 +71,7 @@ export type UsageEvent =
   | Ev<'turn_stopped', { userMessageId: Id }>
   | Ev<'retry', { userMessageId: Id }>
   /** `concepts`: the labels the turn was judged on; `reasons`: the analysis's reasons for its label. */
-  | Ev<'analysis_shown', { userMessageId: Id; mode: Mode; shown: Mode | null; judged: number; concepts: string[]; reasons: string[]; newConcepts: number; newConceptLabels: string[]; newTrees: number }>
+  | Ev<'analysis_shown', { userMessageId: Id; mode: Mode | null; shown: Mode | null; judged: number; concepts: string[]; reasons: string[]; newConcepts: number; newConceptLabels: string[]; newTrees: number }>
   | Ev<'analysis_failed', { userMessageId: Id }>
   | Ev<'score', { userMessageId: Id; key: ScoreKey; percent: number | null; label: Mode | null; model: string | null; failed: boolean }>
   | Ev<'relabel', { messageId: Id; from: Mode | null; to: Mode }>
@@ -117,18 +116,16 @@ export type UsageEvent =
   | Ev<'squirrel_poke', { dizzy: boolean }>
   /** A tip's button after a poke ("quiz me", "skip ahead", …). */
   | Ev<'squirrel_tip', { text: string; action: string }>
-  /** The fast model's rating of a draft landed (not every word the filter rates): the draft as rated. */
+  /** The fast model's rating of a draft landed (prototype A only): the draft as rated. */
   | Ev<'draft_rated', { text: string; percent: number; mode: Mode; model: string | null; chars: number }>
-  /** The score line shows a new number from the word filter (`adjusted`: the model's last rating moved by the words since). No text: it comes with `draft_rated` and `turn_sent`. */
-  | Ev<'filter_rated', { words: number; chars: number; percent: number; mode: Mode; from: Extract<DraftGauge['from'], 'filter' | 'adjusted'>; unsure: boolean }>
   /** A paste into the prompt; `draftChars`: the draft's length before it. */
   | Ev<'draft_paste', { text: string; chars: number; draftChars: number }>
   /** How a sent message was written: `ms` from the draft's first key or paste to send, key presses, of them Backspace/Delete, pastes. */
   | Ev<'compose', { messageId: Id | null; chars: number; ms: number | null; keys: number; deletes: number; pastes: number; pastedChars: number }>
   /** A draft was emptied by hand, not sent (`draftLog.ts`). */
   | Ev<'draft_abandoned', { text: string; chars: number }>
-  /** A hover pop-up in the prompt, after the pointer rested on it: the score line, or an underlined word and the rule behind it. */
-  | Ev<'hint_hover', { which: 'line'; mode: Mode; percent: number; from: DraftGauge['from'] } | { which: 'word'; mode: Mode; word: string; reason: string }>
+  /** The score line's pop-up, after the pointer rested on it. `from`: who rated the draft. */
+  | Ev<'hint_hover', { which: 'line'; mode: Mode; percent: number; from: 'model' | 'demo' }>
   /** The pointer rested on a chat message (as `rest_on_leaf` on a leaf). */
   | Ev<'message_rest', { messageId: Id; role: Role }>
   /** Selected text of the chat was copied; `messageId` and `role` when it lies in one message. */
@@ -187,7 +184,7 @@ export type Click = Located & {
   typed: boolean;
 };
 /** The places that react to the pointer resting on them (`hoverLog.ts`). */
-export type HoverName = 'leaf' | 'message' | 'word' | 'line' | 'tree' | 'diag' | 'squirrel' | 'radial';
+export type HoverName = 'leaf' | 'message' | 'line' | 'tree' | 'diag' | 'squirrel' | 'radial';
 
 /** What `eventsOf` needs besides the state: the time (ms) and, for `session_start`, the screen, the account and the device. */
 export interface EventEnv {
@@ -344,12 +341,12 @@ export function eventsOf(prev: State, next: State, a: Action, env: () => EventEn
         conversationId: patch.conversationId,
         payload: {
           userMessageId: patch.userMessageId,
-          mode: patch.classification.mode,
+          mode: patch.classification?.mode ?? null,
           shown: findMessage(d, patch.userMessageId)?.msg.classification?.mode ?? null,
           judged: patch.attempts.length,
           // From the merged attempts: a concept the merge deduplicated has the id it kept.
           concepts: labelsOf(next, d.attempts.filter((t) => t.messageId === patch.userMessageId && !t.supersededBy).map((t) => t.conceptId)),
-          reasons: patch.classification.reasons.map(cut),
+          reasons: (patch.classification?.reasons ?? []).map(cut),
           newConcepts: fresh.length,
           newConceptLabels: labelsOf(next, fresh),
           newTrees: grownTrees(prev, next).length,
@@ -361,7 +358,7 @@ export function eventsOf(prev: State, next: State, a: Action, env: () => EventEn
       out.push({ type: 'analysis_failed', conversationId: a.conversationId, payload: { userMessageId: a.userMessageId } });
       break;
     case 'score': {
-      if (a.value === 'pending') break;
+      if (a.value === 'pending' || a.value === null) break;
       const found = findMessage(d, a.userMessageId);
       out.push({
         type: 'score',
