@@ -1,0 +1,85 @@
+# The scripted study session of ui_optimization.ipynb.
+#
+# A student prepares for a deep-learning exam and asks an LLM ten questions; in
+# between, one question for another course. The sidebar template has two root
+# slots (two trees). The case shows two things:
+#   1. the root "Deep learning" gets four children; every list shows three items,
+#      so the fourth is folded behind a "more" row (one extra click);
+#   2. a question that does not belong to deep learning opens the second tree.
+#
+# trees: the ideal tree (how the authors would sort the questions by hand). It is
+# used for evaluation and by the oracle judge (scores derived from it).
+# arrival_order: the order of the questions, with the outcome the case intends.
+# revisits: the student re-reads an earlier answer just before prompt `step` arrives.
+
+session: deep_learning_exam
+
+trees:
+  - id: q02
+    title: "Deep learning"
+    text: "What is deep learning, and how does a neural network learn from data?"
+    children:
+      - id: q01
+        title: "Backpropagation"
+        text: "How does backpropagation compute the gradients?"
+        children:
+          - id: q04
+            title: "Chain rule, step by step"
+            text: "Can you walk me through the chain rule in backpropagation step by step?"
+      - id: q03
+        title: "Optimizers (Adam)"
+        text: "What does an optimizer such as Adam do?"
+        children:
+          - id: q07
+            title: "Learning rate for Adam"
+            text: "How do I choose the learning rate for Adam?"
+      - id: q05
+        title: "Overfitting"
+        text: "Why does my network overfit, and how do I notice it?"
+      - id: q06
+        title: "Activation functions"
+        text: "Should I use ReLU or sigmoid as the activation function?"
+        children:
+          - id: q08
+            title: "Vanishing gradients"
+            text: "Why do my gradients vanish with sigmoid activations?"
+
+  - id: q09
+    title: "French Revolution"
+    text: "What caused the French Revolution?"
+    children:
+      - id: q10
+        title: "Revolution and Europe"
+        text: "How did the French Revolution change politics in Europe?"
+
+arrival_order:
+  - {id: q01, expect: new_tree,    note: "a specific question first: its broad parent q02 is not there yet"}
+  - {id: q02, expect: restructure, note: "the broad question arrives: q01 belongs under it"}
+  - {id: q03, expect: branch,      note: "second child of Deep learning"}
+  - {id: q04, expect: branch,      note: "follow-up of Backpropagation (depth 3)"}
+  - {id: q05, expect: branch,      note: "third child: the visible part of the list is full"}
+  - {id: q06, expect: branch,      note: "fourth child: folded behind 'more'"}
+  - {id: q07, expect: branch,      note: "follow-up of Optimizers"}
+  - {id: q08, expect: restructure, note: "the student keeps re-reading Activation functions and asks a follow-up: it moves into the visible part"}
+  - {id: q09, expect: new_tree,    note: "not about deep learning: opens the second tree"}
+  - {id: q10, expect: branch,      note: "follow-up in the second tree"}
+
+revisits:
+  - {step: 7, prompt: q06}
+  - {step: 8, prompt: q06}
+
+# Human-made design (best effort, made without seeing the IP's results): for every
+# step the slot of the new prompt and the moves of earlier prompts
+# ("q01:S1.1; q05:S1.4"). Leave a slot empty while it is not filled in; the
+# notebook then skips the human design.
+human_design:
+  - {step: 1,  prompt: q01, slot: "", moves: ""}
+  - {step: 2,  prompt: q02, slot: "", moves: ""}
+  - {step: 3,  prompt: q03, slot: "", moves: ""}
+  - {step: 4,  prompt: q04, slot: "", moves: ""}
+  - {step: 5,  prompt: q05, slot: "", moves: ""}
+  - {step: 6,  prompt: q06, slot: "", moves: ""}
+  - {step: 7,  prompt: q07, slot: "", moves: ""}
+  - {step: 8,  prompt: q08, slot: "", moves: ""}
+  - {step: 9,  prompt: q09, slot: "", moves: ""}
+  - {step: 10, prompt: q10, slot: "", moves: ""}

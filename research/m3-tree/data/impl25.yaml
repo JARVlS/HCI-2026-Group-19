@@ -1,0 +1,139 @@
+# Ideal tree for the scripted study session (PLAN Section 5).
+# DRAFT by the coding agent: the group reviews the prompts and the arrival order
+# before results are reported.
+#
+# A student works through a neural-network exercise sheet (implement and train a
+# small MLP) and asks an LLM 25 questions. Prompt ids follow the arrival order.
+# Trees: A backpropagation (8 prompts), B optimizers (8), C overfitting (9).
+# Depth 3 everywhere, every root has b = 3 children.
+
+session: nn_exercise_sheet
+template: {R: 4, b: 3, D: 3}
+
+trees:
+  - id: p05
+    text: "What is backpropagation and why do we need it to train a neural network?"
+    title: "Backpropagation"
+    children:
+      - id: p01
+        text: "How does the chain rule apply in backprop?"
+        title: "Chain rule in backprop"
+        children:
+          - id: p06
+            text: "Can you walk through the chain rule for a 2-layer network with a sigmoid output and squared-error loss, step by step?"
+            title: "Chain rule: 2-layer example"
+      - id: p07
+        text: "Why do my gradients vanish in a deep network with sigmoid activations?"
+        title: "Vanishing gradients"
+        children:
+          - id: p16
+            text: "Does switching to ReLU fix vanishing gradients, and what is a dead ReLU?"
+            title: "ReLU vs. vanishing gradients"
+          - id: p22
+            text: "How do Xavier and He initialization keep the gradients from vanishing or exploding?"
+            title: "Xavier / He initialization"
+      - id: p13
+        text: "How do I check my backprop implementation with gradient checking?"
+        title: "Gradient checking"
+        children:
+          - id: p18
+            text: "Which epsilon should I use for the numerical gradient, and what relative error is acceptable?"
+            title: "Epsilon for gradient check"
+
+  - id: p02
+    text: "How do the optimizers SGD, SGD with momentum and Adam differ?"
+    title: "Optimizers: SGD, momentum, Adam"
+    children:
+      - id: p03
+        text: "Should I use Adam or plain SGD for the exercise network?"
+        title: "Adam vs. SGD"
+        children:
+          - id: p14
+            text: "What do beta1 and beta2 in Adam control, and should I change the defaults?"
+            title: "Adam's beta1 and beta2"
+      - id: p04
+        text: "How do I choose a good learning rate?"
+        title: "Choosing the learning rate"
+        children:
+          - id: p10
+            text: "Why does my loss become NaN when I increase the learning rate?"
+            title: "Loss becomes NaN"
+          - id: p20
+            text: "Should I use a learning-rate schedule such as step decay or cosine annealing?"
+            title: "Learning-rate schedules"
+      - id: p21
+        text: "How does the mini-batch size affect training speed and the final accuracy?"
+        title: "Mini-batch size"
+        children:
+          - id: p15
+            text: "If I double the batch size, should I also change the learning rate?"
+            title: "Batch size and learning rate"
+
+  - id: p08
+    text: "My training loss keeps falling but the validation accuracy gets worse. Is the network overfitting?"
+    title: "Overfitting"
+    children:
+      - id: p09
+        text: "How does dropout reduce overfitting?"
+        title: "Dropout"
+        children:
+          - id: p19
+            text: "Why is dropout switched off at test time, and how are the activations rescaled?"
+            title: "Dropout at test time"
+      - id: p11
+        text: "How does L2 regularization (weight decay) work?"
+        title: "L2 regularization"
+        children:
+          - id: p23
+            text: "Is weight decay the same as L2 regularization when I use Adam?"
+            title: "Weight decay with Adam"
+          - id: p25
+            text: "How do I choose the regularization strength lambda?"
+            title: "Choosing lambda"
+      - id: p17
+        text: "How do I implement early stopping with a validation set?"
+        title: "Early stopping"
+        children:
+          - id: p12
+            text: "How many epochs of patience should early stopping wait?"
+            title: "Early-stopping patience"
+          - id: p24
+            text: "How large should the validation split be?"
+            title: "Validation split size"
+
+# expect: intended outcome at arrival (new_tree | branch | restructure).
+arrival_order:
+  - {id: p01, expect: new_tree,    note: "specific follow-up first; its parent question p05 comes later"}
+  - {id: p02, expect: new_tree,    note: "second topic opens"}
+  - {id: p03, expect: branch,      note: "under p02"}
+  - {id: p04, expect: branch,      note: "under p02"}
+  - {id: p05, expect: restructure, note: "the parent question of p01 arrives: p01 belongs under p05"}
+  - {id: p06, expect: branch,      note: "deep follow-up under p01 (depth 3); revisited 4 times"}
+  - {id: p07, expect: branch,      note: "under p05"}
+  - {id: p08, expect: new_tree,    note: "third topic opens"}
+  - {id: p09, expect: branch,      note: "under p08"}
+  - {id: p10, expect: branch,      note: "under p04 (depth 3)"}
+  - {id: p11, expect: branch,      note: "under p08"}
+  - {id: p12, expect: branch,      note: "follow-up of early stopping before p17 exists; best spot is under p08, which then has b = 3 children"}
+  - {id: p13, expect: branch,      note: "under p05; slot pressure: p05 reaches b = 3 children"}
+  - {id: p14, expect: branch,      note: "under p03 (depth 3)"}
+  - {id: p15, expect: branch,      note: "follow-up of batch size before p21 exists; best spot is under p02, which then has b = 3 children"}
+  - {id: p16, expect: branch,      note: "under p07 (depth 3)"}
+  - {id: p17, expect: restructure, note: "slot pressure: p08 is full; p17 should take p12's slot and p12 move under p17"}
+  - {id: p18, expect: branch,      note: "under p13 (depth 3)"}
+  - {id: p19, expect: branch,      note: "under p09 (depth 3)"}
+  - {id: p20, expect: branch,      note: "under p04 (depth 3)"}
+  - {id: p21, expect: restructure, note: "slot pressure: p02 is full; p21 should take p15's slot and p15 move under p21"}
+  - {id: p22, expect: branch,      note: "under p07 (depth 3)"}
+  - {id: p23, expect: branch,      note: "under p11 (depth 3)"}
+  - {id: p24, expect: branch,      note: "under p17 (depth 3)"}
+  - {id: p25, expect: branch,      note: "under p11 (depth 3)"}
+
+# The student returns to earlier answers. A revisit at step t happens just
+# before prompt t arrives. Concentrated on the deep worked example p06.
+revisits:
+  - {step: 9,  prompt: p06}
+  - {step: 12, prompt: p06}
+  - {step: 14, prompt: p10}
+  - {step: 16, prompt: p06}
+  - {step: 20, prompt: p06}

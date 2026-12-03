@@ -1,0 +1,52 @@
+# All parameters of the formulation (docs/PLAN.md Sections 4 and 6; v2: report/formulation_v2_draft.md).
+# Justifications and sources: report/assumptions.md.
+
+seed: 42
+
+template:            # slot template: R root slots, b child slots per slot, depth D
+  R: 4
+  b: 3
+  D: 3
+
+user:                # user-behaviour constants for T(s): L(k) = tau_C + fitts_a + t_r*k + fitts_b*log2(2k+1)
+  t_r: 0.25          # reading time per label [s]: 2.9 words at 680 words/min (lecture W9-1)
+  tau_C: 0.07        # one cognitive-processor cycle per level [s] (Model Human Processor, W9)
+  fitts_a: 0.0       # Fitts' law intercept [s] (simplification; check MacKenzie et al. 1991)
+  fitts_b: 0.22      # Fitts' law slope [s/bit] = 1 / IP, mouse pointing IP 4.5 bits/s (W9-2)
+
+weights:             # objective weights
+  alpha: 1.0         # parent-child fit (reference unit)
+  beta: 0.25         # per second of expected navigation time (one level at k = 2 ~ one judge step)
+  mu: 0.3            # per unit of exposure-weighted move distance w[p] * d(s, s0[p])
+  F: 0.2             # one-time cost of any restructure
+
+tau: 0.25            # minimum child-parent fit (judge score 2)
+                     # move weight w[p] = f[p] = 1 + revisits of p (exposure), no parameter
+
+judge:
+  noise: 0.0         # oracle judge noise (probability of a +-1 shift per score)
+
+gurobi:
+  time_limit: 10     # seconds per step
+  size_limited: true # assert <= 2,000 variables and <= 2,000 constraints (pip license)
+
+paths:
+  session: data/ideal_tree.yaml
+  human: data/human_incremental.csv
+  scores: data/scores
+  runs: outputs/runs
+  figures: outputs/figures
+  tables: outputs/tables
+  export: prototype_export
+
+whatif:
+  grid:              # 5a / 5b: log-spaced grid
+    mu: [0.05, 2.0, 5]
+    beta: [0.02, 1.0, 5]
+  noise:             # 5c
+    level: 0.2
+    seeds: [1, 2, 3, 4, 5]
+  flat_template:     # 5d
+    R: 6
+    b: 5
+    D: 2
