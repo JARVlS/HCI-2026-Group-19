@@ -1560,6 +1560,12 @@ next visit) and logs `tour_step` with `how: 'try'`. Tests: `tour.test.ts`, the t
 dark and at 390×844. Open: the study note above (same tour in both A/B groups?), and the tour picks
 up concept #13 when M12 adds it.
 
+*3 Dec 2026, shorter tour (Leon):* every concept is now at most two short sentences about its core
+use, the welcome card says one sentence, and the tour card no longer shows the principle (the `?`
+sheet still does). Texts follow today's changes: the model-only judge, M3's named branches, the
+squirrel's ideas and quiz (its step's *try →* opens a quiz) and the radial *quiz* wedge. The tour is
+still the same in both prototypes, so no text mentions feedback while typing.
+
 **U2 The squirrel gets useful** (Leon, 3 Dec 2026)
 *Why:* the squirrel only mirrored the labels. It should help the student think: offer things to ask
 or explore, and keep what they learnt awake with quick self-graded quizzes.

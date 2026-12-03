@@ -160,7 +160,6 @@ function TourCard({ asked }: { asked: number }) {
         ) : (
           <>
             <h2 id="a-tour-title">{s.name}</h2>
-            <p className="a-dim a-tour-principle">{s.principle}</p>
             <p className="a-tour-body">{s.body}</p>
             <button
               className="a-c-try"
