@@ -37,8 +37,8 @@ export function Quiz() {
   }, [quiz, away, squirrel]);
 
   const focusCard = () => card.current?.focus({ preventScroll: true });
-  // A quiz the user asked for takes the keyboard; after the composer's own focusing, hence the frame.
-  const asked = quiz && !(quiz.source === 'idle' && quiz.round === 1) ? quiz.id : null;
+  // The quiz is always asked for: it takes the keyboard, after the composer's own focusing, hence the frame.
+  const asked = quiz ? quiz.id : null;
   useEffect(() => {
     if (asked === null) return;
     const raf = requestAnimationFrame(focusCard);

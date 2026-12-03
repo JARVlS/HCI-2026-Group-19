@@ -19,7 +19,7 @@ import type { TreeData } from './types';
  * without a word; a quiz the student asks for still tries.
  */
 
-export type QuizSource = 'idle' | 'button' | 'radial' | 'command' | 'tip' | 'leaf' | 'forest';
+export type QuizSource = 'button' | 'radial' | 'command' | 'tip' | 'leaf' | 'forest';
 export type QuizClose = 'esc' | 'close' | 'view' | 'replaced';
 /** `empty`: nothing left to ask about in this round. */
 export type QuizStage = 'loading' | 'question' | 'answer' | 'graded' | 'empty' | 'failed';
@@ -109,15 +109,12 @@ export class Squirrel {
   /** Chat states `suggest` was called for. */
   private readonly asked = new Set<string>();
   private offered: Idea[] = [];
-  /** Questions made for a quiz that did not show after all (the student came back). */
-  private readonly prepared = new Map<Id, QuizCard>();
   private failures = 0;
   private broke = false;
   /** A new world (`reset`): answers still on their way are dropped. */
   private epoch = 0;
   private quizzes = 0;
   private call: AbortController | null = null;
-  private offering = false;
   private seen = new Set<Id>();
   private times = { shown: 0, revealed: 0 };
 
@@ -147,10 +144,8 @@ export class Squirrel {
     this.call?.abort();
     this.call = null;
     this.asked.clear();
-    this.prepared.clear();
     this.failures = 0;
     this.broke = false;
-    this.offering = false;
     this.set({ ideas: {}, quiz: null });
   }
 
@@ -280,46 +275,15 @@ export class Squirrel {
     return true;
   }
 
-  /** What the squirrel would quiz on by itself; null: nothing is due. */
+  /** What a quiz would ask about first; null: nothing is due. */
   due(): QuizItem | null {
     return this.ranked()[0] ?? null;
   }
 
-  /**
-   * The long quiet: make a question for what would fade soonest, and show it when it is there, if
-   * `stillQuiet` then. True: a question is being made (or was ready).
-   */
-  offerQuiz(stillQuiet: () => boolean): boolean {
-    const item = proactive(this.deps.getState().settings) && !this.broke && !this.state.quiz && !this.offering ? this.due() : null;
-    if (!item) return false;
-    const target = targetOf(item);
-    const epoch = this.epoch;
-    const show = (card: QuizCard) => {
-      if (epoch !== this.epoch) return;
-      if (this.state.quiz || !stillQuiet()) return void this.prepared.set(item.leafId, card);
-      this.seen = new Set();
-      void this.start('idle', target, 1, card);
-    };
-    const ready = this.prepared.get(item.leafId);
-    if (ready) {
-      show(ready);
-      return true;
-    }
-    this.offering = true;
-    this.ask('quiz', this.input(target))
-      .then(show, () => {
-        /* quiet: no quiz this time */
-      })
-      .finally(() => (this.offering = false));
-    return true;
-  }
-
-  private async start(source: QuizSource, target: Target, round: number, card?: QuizCard) {
+  private async start(source: QuizSource, target: Target, round: number) {
     const id = ++this.quizzes;
     const { leafId, label, topic } = target;
     const quiz: QuizView = { id, source, round, leafId, label, topic, stage: 'loading' };
-    const ready = card ?? (leafId ? this.prepared.get(leafId) : undefined);
-    if (ready) return this.show(quiz, ready);
     this.set({ quiz });
     const controller = (this.call = new AbortController());
     try {
@@ -333,10 +297,7 @@ export class Squirrel {
   }
 
   private show(quiz: QuizView, card: QuizCard) {
-    if (quiz.leafId) {
-      this.prepared.delete(quiz.leafId);
-      this.seen.add(quiz.leafId);
-    }
+    if (quiz.leafId) this.seen.add(quiz.leafId);
     this.times.shown = this.now();
     const item = quiz.leafId ? this.items().find((i) => i.leafId === quiz.leafId) : undefined;
     this.deps.track({

@@ -40,7 +40,7 @@ export const LEGEND: Record<EventType, LegendLine> = {
   concept_try: { group: 'writing', what: 'a "try" button in the interaction concepts sheet.' },
   suggest_shown: { group: 'writing', what: "the squirrel's ideas appeared after a quiet while: their kinds, labels, texts and the model." },
   suggest_click: { group: 'writing', what: 'an idea was clicked and put into the prompt, not sent: its kind and text.' },
-  quiz_shown: { group: 'replies', what: 'a quiz question appeared: what brought it up (idle, button, radial, command, tip, leaf, forest), the leaf and the question.' },
+  quiz_shown: { group: 'replies', what: 'a quiz question appeared: what brought it up (button, radial, command, tip, leaf, forest; `idle` only before 3 Dec 2026), the leaf and the question.' },
   quiz_answered: { group: 'replies', what: 'a quiz answer was graded (again, hard, good, easy): the time it took and the new days of the leaf.' },
   quiz_dismissed: { group: 'replies', what: 'a quiz was closed without a grade: how and at which step.' },
   tour_step: { group: 'navigation', what: 'the guided tour showed a step (next, back, a key) or its "try" was pressed, which pauses the tour.' },

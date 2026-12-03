@@ -161,10 +161,7 @@ The squirrel (ASCII design) helps in two ways. Both use the structured tasks `su
 
 **Ideas.** After 20 s without pointer, key, wheel or touch input (`NUDGE_IDLE_MS`), a bubble under the squirrel offers 2 or 3 things: a **question** (`?`) you can answer in your own words, or a direction to **explore** (`→`). It lies over the top of the tree, so nothing moves, and `×` dismisses it. A click puts the text into the prompt with the caret at the end and **never sends it**. A draft stays: the idea goes under it (only an empty prompt, or the last idea left untouched, is replaced). A question arrives as `Squirrel asked: “…”` / `My answer: `, which the judge rates by the answer alone (`ai/prompts/score.ts`). Ideas belong to the chat as it stands and disappear when it changes.
 
-**Quiz.** A small card that blocks nothing: one short question, `space` (or `↵`) shows the answer, `1`–`4` say how easy it was (*again*, *hard*, *good*, *easy*, as in Anki), then *another* or *close*; `esc` closes. It opens
-
-- by itself after 90 s of quiet (`QUIZ_IDLE_MS`), only if something can be quizzed and the prompt is empty, at most once per quiet period and once per 10 minutes (`QUIZ_COOLDOWN_MS`, which any quiz restarts). The question is made first, the card appears only if you are still away, and it never takes the focus;
-- by hand: radial ↓, *quiz me* under the squirrel, `/quiz [topic]`, `q` on a leaf in the tree, *quiz* in a forest tree's list, the squirrel's tip.
+**Quiz.** A small card that blocks nothing: one short question, `space` (or `↵`) shows the answer, `1`–`4` say how easy it was (*again*, *hard*, *good*, *easy*, as in Anki), then *another* or *close*; `esc` closes. It opens only by hand (never by itself, Leon 3 Dec 2026): radial ↓, *quiz me* under the squirrel, `/quiz [topic]`, `q` on a leaf in the tree, *quiz* in a forest tree's list, the squirrel's tip.
 
 **What it asks about** (`rankForRecall`): all leaves of all chats' trees, first those still on the tree that will fall soonest by the forgetting model, then fallen ones, the most recently fallen first; ties go to what was less your own thinking. A leaf reviewed in the last 10 minutes waits (`REVIEW_REST_MS`). `/quiz topic` takes the leaf of that name, else asks about the words (then there is nothing to schedule).
 
@@ -382,7 +379,7 @@ Example baseline vs. treatment: `/?intro=0&arbor=off` and `/?intro=0&nudge=activ
 | M3 trees: template and weights, the solver, names, the judge and its schema, the queue, the scripted judge | `src/lib/m3/template.ts` (`V2`, `IMPLEMENTATION`, `FOLD`), `place.ts`, `names.ts` (`MAX_TITLE`, generic words), `src/ai/prompts/tree.ts`, `src/ai/schemas/tree.ts`, `src/lib/m3/placer.ts`, `scriptedJudge.ts` |
 | When a concept tree splits (messages from before the M3 trees) | `src/lib/planner.ts` (`MAX_LEAVES`, `MAX_BRANCH_LEAVES`) |
 | Forgetting model (fading, fallen leaves, what a quiz grade does) | `src/lib/retention.ts` |
-| Squirrel: idle times, what it quizzes, its calls, the reviews | `src/lib/idle.ts` (`NUDGE_IDLE_MS`, `QUIZ_IDLE_MS`, `QUIZ_COOLDOWN_MS`), `src/lib/recall.ts`, `src/lib/squirrel.ts`, `src/lib/reviews.ts` |
+| Squirrel: idle times, what it quizzes, its calls, the reviews | `src/lib/idle.ts` (`NUDGE_IDLE_MS`), `src/lib/recall.ts`, `src/lib/squirrel.ts`, `src/lib/reviews.ts` |
 | Squirrel: prompts, answer checking, demo fixtures, prompt text | `src/ai/prompts/squirrel.ts`, `src/ai/schemas/squirrel.ts`, `src/data/demoSquirrel.ts`, `src/lib/squirrelText.ts` |
 | ASCII tree: layout (tree and outline), then drawing and motion | `src/lib/asciiTree.ts`, `src/shared/AsciiTreeView.tsx`, `src/shared/ascii-tree.css` |
 | ASCII style: colours, type, dark mode | tokens at the top of `src/designs/ascii/ascii.css` |

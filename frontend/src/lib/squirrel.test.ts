@@ -91,7 +91,6 @@ describe('ideas', () => {
     await broke.squirrel.suggest();
     await broke.store.send('What is dropout?');
     await broke.squirrel.suggest();
-    expect(broke.squirrel.offerQuiz(() => true)).toBe(false);
     expect(broke.calls).toHaveLength(1);
     expect(broke.toasts).toEqual([]);
     // Another model: it may try again.
@@ -105,7 +104,6 @@ describe('ideas', () => {
       const { squirrel, calls, settings } = setup();
       settings(off);
       await squirrel.suggest();
-      expect(squirrel.offerQuiz(() => true)).toBe(false);
       expect(calls).toHaveLength(0);
     }
     const empty = setup({ empty: true });
@@ -215,26 +213,10 @@ describe('the quiz', () => {
     expect([of('quiz_shown'), of('quiz_dismissed')]).toEqual([[], []]);
   });
 
-  it('the idle quiz shows only when its question is there and it is still quiet; else it is kept', async () => {
-    const { squirrel, calls, flush, of } = setup();
-    expect(squirrel.offerQuiz(() => false)).toBe(true);
-    expect(squirrel.snapshot().quiz).toBeNull();
-    await flush();
-    expect(squirrel.snapshot().quiz).toBeNull();
-    expect(of('quiz_shown')).toEqual([]);
-    // Next time: no second call for the same leaf.
-    expect(squirrel.offerQuiz(() => true)).toBe(true);
-    expect(squirrel.snapshot().quiz).toMatchObject({ source: 'idle', stage: 'question' });
-    expect(calls).toHaveLength(1);
-    // One at a time.
-    expect(squirrel.offerQuiz(() => true)).toBe(false);
-  });
-
   it('nothing on the tree: nothing to quiz', () => {
     const store = testStore({ fresh: true });
     const toasts: string[] = [];
     const squirrel = new Squirrel({ getState: store.deps.getState, provider: () => store.deps.provider, forest: () => [], reviews: new ReviewLog(() => null), track: () => {}, toast: (t) => toasts.push(t) });
-    expect(squirrel.offerQuiz(() => true)).toBe(false);
     expect(squirrel.openQuiz('radial')).toBe(false);
     expect(toasts).toEqual(['nothing to quiz yet. learn about something first.']);
   });

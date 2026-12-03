@@ -6,22 +6,13 @@ import { useUi } from './ui';
 
 /*
  * When the squirrel speaks up on its own (`lib/idle.ts` has the timing): this watches the user's
- * input and what is open, and asks the squirrel for ideas or a quiz. Draws nothing. The same in
- * both of the study's prototypes: it never reads the draft, only whether the prompt is empty
- * before a quiz may pop up.
+ * input and what is open, and asks the squirrel for ideas. Draws nothing. The same in both of the
+ * study's prototypes: it never reads the draft. The quiz opens only by hand (3 Dec 2026).
  */
 
 const INPUT = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'touchmove'] as const;
 /** Anything lying over the chat that the store does not know of (sheets, the radial menu, pop-ups, the account screen). */
 const OVER_THE_CHAT = '[aria-modal="true"], .a-radial, .a-pop';
-
-/** Something typed and not sent, in the prompt or the field that has the focus. */
-function typed() {
-  const prompt = document.getElementById('a-prompt') as HTMLTextAreaElement | null;
-  const focused = document.activeElement;
-  const other = focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement ? focused.value : '';
-  return Boolean(prompt?.value.trim() || other.trim());
-}
 
 export function SquirrelWatch() {
   const { state, busy, messages, squirrel, squirrelState } = useStore();
@@ -45,24 +36,14 @@ export function SquirrelWatch() {
 
   const trigger = useRef<IdleTrigger | null>(null);
   useEffect(() => {
-    let inputs = 0;
     const idle = new IdleTrigger({
       // Ideas show by the squirrel in the pane: with the pane closed nothing is spent on them.
       nudge: () => {
         if (latest.current.panelOpen && latest.current.surroundings()) void squirrel.suggest();
       },
-      quiz: () => {
-        if (!latest.current.surroundings() || typed()) return false;
-        const at = inputs;
-        // Shown only if the user has not come back meanwhile; it never takes the focus.
-        return squirrel.offerQuiz(() => inputs === at && latest.current.surroundings() && !typed());
-      },
     });
     trigger.current = idle;
-    const input = () => {
-      inputs++;
-      idle.input();
-    };
+    const input = () => idle.input();
     const visibility = () => idle.setVisible(document.visibilityState === 'visible');
     for (const type of INPUT) window.addEventListener(type, input, { capture: true, passive: true });
     document.addEventListener('visibilitychange', visibility);
@@ -88,12 +69,6 @@ export function SquirrelWatch() {
     proactive(state.settings),
   ].join('|');
   useEffect(() => trigger.current?.restart(), [around]);
-
-  // A quiz the user opened starts the cooldown of the squirrel's own.
-  const byHand = quiz && quiz.source !== 'idle' ? quiz.id : null;
-  useEffect(() => {
-    if (byHand !== null) trigger.current?.quizOpened();
-  }, [byHand]);
 
   return null;
 }

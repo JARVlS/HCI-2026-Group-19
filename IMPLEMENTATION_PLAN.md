@@ -1573,8 +1573,7 @@ or explore, and keep what they learnt awake with quick self-graded quizzes.
 - [x] Tasks `suggest` and `quiz` on all providers, both backend task `quiz` (a weak model on the
       backend branch `hci/squirrel-backend`); answers checked item by item, plain text.
 - [x] Ideas after 20 s of quiet, once per chat state; a click fills the prompt, never sends.
-- [x] Quiz card (space, 1–4 = again/hard/good/easy): after 90 s of quiet (once per period and per
-      10 min), or radial ↓, *quiz me*, `/quiz [topic]`, `q` on a leaf, the forest, the tip.
+- [x] Quiz card (space, 1–4 = again/hard/good/easy): by hand only (since 3 Dec, see below): radial ↓, *quiz me*, `/quiz [topic]`, `q` on a leaf, the forest, the tip.
 - [x] Reviews change the forgetting model (`lib/retention.ts`); kept in the browser only, no chat
       message and no attempt.
 - [x] Study honesty: `turn_sent.squirrel` (`unchanged` | `edited` | null), unchanged ones left out
@@ -1582,8 +1581,10 @@ or explore, and keep what they learnt awake with quick self-graded quizzes.
       `quiz_shown/answered/dismissed`.
 - [x] Nothing by itself with nudges off, paused or the squirrel hidden; no polling, no calls on a
       hidden page.
+*Changed 3 Dec 2026 (Leon):* the quiz no longer opens by itself after 90 s of quiet; it opens only
+when the student asks (*quiz me*, radial ↓, `/quiz`, `q` on a leaf, the forest, the tip).
 *Accept:* in `?demo=1`, 20 quiet seconds show ideas, a click fills the prompt and sends nothing;
-90 show a quiz that does not take the focus; a grade moves the leaf in the forest; with nudges off
+no quiz appears without a click; a grade moves the leaf in the forest; with nudges off
 neither happens.
 *Test:* `idle.test.ts`, `recall.test.ts`, `squirrel.test.ts`, `squirrelText.test.ts`,
 `ai/schemas/squirrel.test.ts` (fake timers, no network); screenshots at 1280×800 and 390×844.
