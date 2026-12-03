@@ -1,7 +1,8 @@
 import { CONCEPT_BY_ID, LIVE_TREE } from '../../data/scenario';
 import { quotesOf } from '../../lib/evidence';
+import { scriptedJudge } from '../../lib/m3/scriptedJudge';
 import { MODE_SCORE } from '../../lib/modes';
-import type { AnalyzeInput, ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, TurnContext } from '../provider';
+import type { AnalyzeInput, ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, TreeJudgeInput, TurnContext } from '../provider';
 import { sleep } from '../provider';
 import type { TurnAnalysis } from '../schemas/turnAnalysis';
 import { gradeQuizAnswer, looksLikeQuizAnswer, respond } from './engine';
@@ -51,8 +52,10 @@ export class ScriptedProvider implements Provider {
 
   async json<K extends JsonTask>(task: K, input: JsonTasks[K]['input'], signal: AbortSignal): Promise<JsonTasks[K]['output']> {
     if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+    // The tree judge: oracle scores for the demo's and M3's scripted prompts, word overlap otherwise (ADR-18).
+    if (task === 'tree') return scriptedJudge(input as TreeJudgeInput) as JsonTasks[K]['output'];
     if (task !== 'analyze') throw new Error(`scripted provider: no task ${task}`);
-    return this.analyze(input) as JsonTasks[K]['output'];
+    return this.analyze(input as AnalyzeInput) as JsonTasks[K]['output'];
   }
 
   /** The linter's label, applied to every concept the scripted reply touched. */

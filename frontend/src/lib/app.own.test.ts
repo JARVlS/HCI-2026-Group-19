@@ -45,8 +45,17 @@ const ANALYSIS = {
 };
 
 /** The user's endpoint: a streamed reply, the analysis (json_schema), scores (logprobs). */
+/** The tree judge's answer for the first prompt of a chat (ADR-18). */
+const JUDGEMENT = { node: true, title: 'Vaccines and immunity', rootFit: 5, asChildOf: [], asParentOf: [] };
+const isTree = (c: EndpointCall) => (c.body as { response_format?: { json_schema?: { name?: string } } } | undefined)?.response_format?.json_schema?.name === 'tree_judgement';
+
+/** The user's endpoint: a streamed reply, the analysis and the tree judge (json_schema), scores (logprobs). */
 const endpoint = (c: EndpointCall) =>
-  c.body?.stream ? sse([delta('Vaccines show the body ') + delta('a harmless copy.') + DONE]) : c.body?.logprobs ? json(logprobs({ '5': 1 })) : json(completion(JSON.stringify(ANALYSIS)));
+  c.body?.stream
+    ? sse([delta('Vaccines show the body ') + delta('a harmless copy.') + DONE])
+    : c.body?.logprobs
+      ? json(logprobs({ '5': 1 }))
+      : json(completion(JSON.stringify(isTree(c) ? JUDGEMENT : ANALYSIS)));
 
 let ids = 0;
 function app(search: string, { local = memoryStorage({ [SETTINGS_KEY]: JSON.stringify({ own: SETUP }) }), session = memoryStorage() } = {}) {
@@ -87,8 +96,12 @@ describe('own model', () => {
     expect(Object.values(s.domain.concepts).map((c) => c.label).sort()).toEqual(['Biology', 'Immunology', 'Vaccines']);
     expect(user.scores?.thinking).toEqual({ p: 1, model: 'test-model' });
 
-    // Model calls: all at the own endpoint, with the key; none at /api/ai/*.
-    expect(calls.map((c) => c.path)).toEqual(['/chat/completions', '/chat/completions', '/chat/completions']);
+    // The tree judge went to the analysis connection: the prompt is the first node of the chat's tree.
+    expect(user.tree).toMatchObject({ status: 'placed', slot: 'S1', title: 'Vaccines and immunity', root: 5 });
+
+    // Model calls: all at the own endpoint, with the key; none at /api/ai/*. Reply, analysis, tree judge, score.
+    expect(calls.map((c) => c.path)).toEqual(['/chat/completions', '/chat/completions', '/chat/completions', '/chat/completions']);
+    expect(calls.filter(isTree)).toHaveLength(1);
     expect(calls.every((c) => c.headers.get('authorization') === `Bearer ${KEY}`)).toBe(true);
     expect(server.calls.filter((c) => c.path.startsWith('/api/ai/'))).toEqual([]);
     expect(server.calls.map((c) => c.path).filter((p) => p !== '/api/events')).toEqual(['/api/state', '/api/sync']);

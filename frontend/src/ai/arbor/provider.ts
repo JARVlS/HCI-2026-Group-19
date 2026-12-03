@@ -3,7 +3,8 @@ import { session as browserSession, type Session } from '../../lib/session';
 import { ANALYZE_SYSTEM, analyzeMessage } from '../prompts/analyze';
 import { chatMessages, chatSystem } from '../prompts/chat';
 import { scaleScore, scorePrompt } from '../prompts/score';
-import type { ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, ScoreInput, ScoreResult } from '../provider';
+import { treeCall } from '../prompts/tree';
+import type { ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, ScoreInput, ScoreResult, TreeJudgeInput } from '../provider';
 import { ProviderError } from '../provider';
 import { TURN_ANALYSIS_SCHEMA, toTurnAnalysis } from '../schemas/turnAnalysis';
 
@@ -72,15 +73,30 @@ export class ArborProvider implements Provider {
   }
 
   async json<K extends JsonTask>(task: K, input: JsonTasks[K]['input'], signal: AbortSignal): Promise<JsonTasks[K]['output']> {
+    if (task === 'tree') return this.tree(input as TreeJudgeInput, signal) as Promise<JsonTasks[K]['output']>;
     if (task !== 'analyze') throw new ProviderError(`The arbor provider has no task ${task}.`, 'unknown');
-    const body = { task, system: ANALYZE_SYSTEM, messages: [{ role: 'user', content: analyzeMessage(input) }], schema: TURN_ANALYSIS_SCHEMA };
+    const analyze = input as JsonTasks['analyze']['input'];
+    const body = { task, system: ANALYZE_SYSTEM, messages: [{ role: 'user', content: analyzeMessage(analyze) }], schema: TURN_ANALYSIS_SCHEMA };
     let output: unknown;
     try {
       ({ output } = await this.session.run((token) => api<{ output: unknown }>(COMPLETE, body, { token, signal })));
     } catch (e) {
       throw toProviderError(e, signal);
     }
-    return toTurnAnalysis(output, { hasSubject: Boolean(input.subjectId) });
+    return toTurnAnalysis(output, { hasSubject: Boolean(analyze.subjectId) });
+  }
+
+  /** The tree judge (ADR-18): one structured call, routed by the backend to the analysis model. */
+  private async tree(input: TreeJudgeInput, signal: AbortSignal) {
+    const call = treeCall(input);
+    const body = { task: 'tree', system: call.system, messages: [{ role: 'user', content: call.user }], schema: call.schema };
+    let output: unknown;
+    try {
+      ({ output } = await this.session.run((token) => api<{ output: unknown }>(COMPLETE, body, { token, signal })));
+    } catch (e) {
+      throw toProviderError(e, signal);
+    }
+    return call.read(output);
   }
 
   async score(input: ScoreInput, signal: AbortSignal): Promise<ScoreResult> {

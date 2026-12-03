@@ -4,7 +4,8 @@ import { ArborProvider, LIVE_PROMPTS } from '../arbor/provider';
 import { ANALYZE_SYSTEM, analyzeMessage } from '../prompts/analyze';
 import { chatMessages, chatSystem } from '../prompts/chat';
 import { scorePrompt } from '../prompts/score';
-import type { ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, ProviderErrorCode, ScoreInput, ScoreResult } from '../provider';
+import { treeCall } from '../prompts/tree';
+import type { ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, ProviderErrorCode, ScoreInput, ScoreResult, TreeJudgeInput } from '../provider';
 import { ProviderError } from '../provider';
 import { TURN_ANALYSIS_SCHEMA, toTurnAnalysis } from '../schemas/turnAnalysis';
 import { Anthropic } from './anthropic';
@@ -108,18 +109,25 @@ export class OwnProvider implements Provider {
   }
 
   async json<K extends JsonTask>(task: K, input: JsonTasks[K]['input'], signal: AbortSignal): Promise<JsonTasks[K]['output']> {
-    if (task !== 'analyze') throw new ProviderError(`The own-model provider has no task ${task}.`, 'unknown');
+    if (task !== 'analyze' && task !== 'tree') throw new ProviderError(`The own-model provider has no task ${task}.`, 'unknown');
+    // The tree judge goes to the analysis connection, like the turn analysis (ADR-18).
     const l = this.link('analysis');
     if (l.kind === 'arbor') return this.arbor.json(task, input, signal);
     if (l.kind === 'off') throw new ProviderError('The analysis has no connection.', 'unknown');
+    if (task === 'tree') {
+      const t = treeCall(input as TreeJudgeInput);
+      const call: JsonCall<JsonTasks['tree']['output']> = { name: 'tree_judgement', system: t.system, user: t.user, schema: t.schema, read: t.read };
+      return (await this.run(l.api, () => l.api.json(call, signal))).value as JsonTasks[K]['output'];
+    }
+    const analyze = input as JsonTasks['analyze']['input'];
     const call: JsonCall<JsonTasks['analyze']['output']> = {
       name: 'turn_analysis',
       system: ANALYZE_SYSTEM,
-      user: analyzeMessage(input),
+      user: analyzeMessage(analyze),
       schema: TURN_ANALYSIS_SCHEMA,
-      read: (raw) => toTurnAnalysis(raw, { hasSubject: Boolean(input.subjectId) }),
+      read: (raw) => toTurnAnalysis(raw, { hasSubject: Boolean(analyze.subjectId) }),
     };
-    return (await this.run(l.api, () => l.api.json(call, signal))).value;
+    return (await this.run(l.api, () => l.api.json(call, signal))).value as JsonTasks[K]['output'];
   }
 
   /** None while scores are off: then turns keep the analysis's numbers (turn.ts). */
