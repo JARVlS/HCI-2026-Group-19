@@ -8,6 +8,7 @@ import { FALLEN, ageDays, eroded, hash01, retention } from '../../lib/retention'
 import { useStore } from '../../lib/store';
 import { shortDate } from '../../lib/time';
 import type { TreeData } from '../../lib/types';
+import { isM3Tree } from '../../lib/m3/project';
 import { AsciiTreeView } from '../../shared/AsciiTreeView';
 import { useLeafJump } from './Chats';
 import { Scrubber } from './Pane';
@@ -743,7 +744,7 @@ function GrownIn({ treeId }: { treeId: string }) {
               {c.id === active && <span className="a-dim"> · open now</span>}
             </button>
             <span className="a-dim">
-              {c.scores.length} {c.scores.length === 1 ? 'leaf' : 'leaves'} · {lower(shortDate(c.lastAt))}
+              {c.scores.length} {isM3Tree(treeId) ? (c.scores.length === 1 ? 'prompt' : 'prompts') : c.scores.length === 1 ? 'leaf' : 'leaves'} · {lower(shortDate(c.lastAt))}
             </span>
           </li>
         ))}
