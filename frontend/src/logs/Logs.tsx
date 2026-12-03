@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '../lib/api';
+import { Dtw } from './Dtw';
 import { eventsOfTypes, forgetToken, keepToken, readToken, save, TABLES, tableCsv, visitsPage, type Table } from './client';
 import { Heatmap } from './Heatmap';
 import { Legend } from './Legend';
@@ -9,7 +10,8 @@ import { visitKey, type AdminEvent, type AdminVisit } from './visit';
 
 /**
  * The logs page (`logs.html`, served at /logs): the usage log for the study team. A token gate,
- * the visits, one visit's timeline, the legend of what is logged, and downloads. Not linked from
+ * the visits, one visit's timeline, the heatmap, the self-thinking curves, the legend of what is
+ * logged, and downloads. Not linked from
  * the app; members get the url. Everything goes through the backend's admin routes with the
  * admin token, which stays in this tab's sessionStorage.
  */
@@ -76,7 +78,9 @@ function Viewer({ token, onRejected, onForget }: { token: string; onRejected: (m
   const [list, setList] = useState<ListState>({ visits: [], next: null, loading: true, error: null, last: null });
   const [selected, setSelected] = useState<AdminVisit | null>(null);
   const [legend, setLegend] = useState(false);
-  const [everyone, setEveryone] = useState(false);
+  /** What fills the right side: the picked visit, or a view over all of them. */
+  const [view, setView] = useState<'visit' | 'heat' | 'dtw'>('visit');
+  const toggle = (v: 'heat' | 'dtw') => setView((now) => (now === v ? 'visit' : v));
 
   const fail = useCallback<Fail>(
     (e, show) => {
@@ -113,8 +117,11 @@ function Viewer({ token, onRejected, onForget }: { token: string; onRejected: (m
       <header className="l-top">
         <h1>arbor logs</h1>
         <span className="l-top-actions">
-          <button className={`l-btn${everyone ? ' on' : ''}`} aria-pressed={everyone} onClick={() => setEveryone((on) => !on)}>
+          <button className={`l-btn${view === 'heat' ? ' on' : ''}`} aria-pressed={view === 'heat'} onClick={() => toggle('heat')}>
             heatmap (all visits)
+          </button>
+          <button className={`l-btn${view === 'dtw' ? ' on' : ''}`} aria-pressed={view === 'dtw'} onClick={() => toggle('dtw')}>
+            self-thinking (DTW)
           </button>
           <button className="l-btn" onClick={() => setLegend(true)}>
             what is logged
@@ -124,13 +131,16 @@ function Viewer({ token, onRejected, onForget }: { token: string; onRejected: (m
           </button>
         </span>
       </header>
-      <div className="l-main">
+      {/* The DTW view is about chats, not visits: it takes the whole width (the list keeps its state). */}
+      <div className={`l-main${view === 'dtw' ? ' l-wide' : ''}`}>
         <section className="l-side" aria-label="visits">
-          <Visits {...list} selected={selected} onSelect={(v) => (setEveryone(false), setSelected(v))} onReload={() => void load(null)} onOlder={() => void load(list.next)} onRetry={() => void load(list.last)} />
+          <Visits {...list} selected={selected} onSelect={(v) => (setView('visit'), setSelected(v))} onReload={() => void load(null)} onOlder={() => void load(list.next)} onRetry={() => void load(list.last)} />
           <Downloads token={token} fail={fail} />
         </section>
-        <section className="l-detail" aria-label="timeline">
-          {everyone ? (
+        <section className="l-detail" aria-label={view === 'dtw' ? 'self-thinking' : 'timeline'}>
+          {view === 'dtw' ? (
+            <Dtw token={token} fail={fail} />
+          ) : view === 'heat' ? (
             <AllVisits token={token} fail={fail} />
           ) : selected ? (
             <Timeline key={visitKey(selected)} token={token} visit={selected} fail={fail} />
