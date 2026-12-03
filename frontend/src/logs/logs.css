@@ -22,6 +22,10 @@
   /* the heatmap: clicks and hovers */
   --heat-click: #d9480f;
   --heat-hover: #1c7ed6;
+  /* the two study prototypes (and unknown): checked colour-blind safe, also told by line style */
+  --proto-a: #1f6fc4;
+  --proto-b: #c25700;
+  --proto-u: #6c685f;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) {
@@ -42,6 +46,9 @@
     --error: #ff8a80;
     --heat-click: #ff922b;
     --heat-hover: #4dabf7;
+    --proto-a: #3d8fe0;
+    --proto-b: #d9701f;
+    --proto-u: #8e8a7f;
   }
 }
 
@@ -178,7 +185,8 @@ code {
 }
 .l-top-actions {
   display: flex;
-  gap: 2ch;
+  flex-wrap: wrap;
+  gap: 0 2ch;
   margin-left: auto;
 }
 .l-main {
@@ -566,4 +574,288 @@ code {
 .l-heat-table th {
   padding: 1px 1ch 1px 0;
   border-bottom: 1px dashed var(--rule);
+}
+
+/* Self-thinking (Dtw.tsx, DtwCharts.tsx) */
+.l-main.l-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.l-main.l-wide .l-side {
+  display: none;
+}
+.l-dtw .l-filters {
+  border-top: 0;
+}
+.l-dtw section {
+  min-width: 0;
+  margin-top: 20px;
+}
+.l-dtw h3 {
+  font-weight: 700;
+}
+.l-min {
+  width: 5ch;
+}
+.l-how {
+  margin: 8px 0 0;
+  color: var(--text-2);
+}
+.l-how ul {
+  max-width: 100ch;
+  margin: 4px 0 0;
+  padding-left: 3ch;
+}
+.l-dtw summary {
+  cursor: pointer;
+}
+.l-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(52ch, 100%), 1fr));
+  gap: 0 4ch;
+  align-items: start;
+}
+.l-tiles,
+.l-pairmeans {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 4ch;
+  margin: 8px 0;
+}
+.l-tile dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  gap: 0 2ch;
+  margin: 0;
+}
+.l-tile dd,
+.l-pairmeans dd {
+  margin: 0;
+}
+.l-pairmeans dt {
+  color: var(--text-3);
+}
+
+/* A prototype: colour, line style and marker */
+.l-pa {
+  --proto: var(--proto-a);
+  --dash: none;
+}
+.l-pb {
+  --proto: var(--proto-b);
+  --dash: 7px 4px;
+}
+.l-pu {
+  --proto: var(--proto-u);
+  --dash: 2px 3px;
+}
+.l-badge {
+  padding: 0 0.5ch;
+  border: 1px solid var(--proto);
+  border-left-width: 5px;
+  white-space: nowrap;
+}
+.l-pb.l-badge {
+  border-style: dashed dashed dashed solid;
+}
+.l-pu.l-badge {
+  border-style: dotted;
+}
+.l-key {
+  vertical-align: middle;
+}
+.l-chart svg {
+  display: block;
+  overflow: visible;
+}
+.l-chart .l-legendline svg {
+  display: inline-block;
+}
+.l-legendline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 3ch;
+  margin: 4px 0;
+}
+.l-line {
+  fill: none;
+  stroke: var(--proto);
+  stroke-width: 2;
+  stroke-dasharray: var(--dash);
+  stroke-linejoin: round;
+  stroke-linecap: butt;
+}
+.l-marker {
+  fill: var(--proto);
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
+.l-marker.hollow {
+  fill: var(--bg);
+  stroke: var(--proto);
+}
+.l-faint {
+  opacity: 0.3;
+}
+.l-faint .l-line {
+  stroke-width: 1;
+}
+.l-faint circle {
+  fill: var(--proto);
+}
+.l-meanline > .l-line {
+  stroke-width: 2.5;
+}
+.l-axes text {
+  fill: var(--text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.l-endlabel {
+  fill: var(--text);
+  font-weight: 700;
+}
+.l-gridline {
+  stroke: var(--rule);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.l-baseline {
+  stroke: var(--text-3);
+  stroke-width: 1;
+}
+.l-cross {
+  stroke: var(--text-3);
+  stroke-width: 1;
+}
+.l-warp {
+  stroke: var(--text-3);
+  stroke-width: 1;
+}
+.l-warp.on {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.l-readout {
+  min-height: 40px;
+  margin: 2px 0;
+}
+.l-scroll {
+  max-width: 100%;
+  overflow: auto;
+}
+.l-cell {
+  fill: var(--text);
+  cursor: pointer;
+}
+.l-cell.over,
+.l-cell.on {
+  stroke: var(--focus);
+  stroke-width: 2;
+}
+.l-scale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  margin: 4px 0;
+}
+.l-scale i {
+  width: 2.5ch;
+  height: 10px;
+  background: var(--text);
+}
+.l-scale span {
+  margin: 0 1ch;
+}
+.l-numbers,
+.l-chats {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.l-numbers td,
+.l-numbers th,
+.l-chats td,
+.l-chats th {
+  padding: 2px 2ch 2px 0;
+  border-bottom: 1px dashed var(--rule);
+  text-align: left;
+}
+.l-numbers th,
+.l-chats thead th {
+  color: var(--text-3);
+  font-weight: normal;
+}
+/* A long list scrolls in its box; the frame says that there may be more. */
+.l-tablebox {
+  width: fit-content;
+  max-width: 100%;
+  max-height: min(70vh, 640px);
+  margin-top: 6px;
+  padding: 0 1ch;
+  overflow: auto;
+  border: 1px solid var(--rule);
+}
+.l-chats thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+.l-chats tbody th {
+  font-weight: normal;
+  white-space: nowrap;
+}
+.l-chats tr.on {
+  background: var(--surface-2);
+}
+.l-who {
+  max-width: 24ch;
+  overflow-wrap: anywhere;
+}
+.l-spark {
+  display: block;
+}
+.l-spark .l-line {
+  stroke-width: 1.5;
+}
+/* On a phone each chat is a small block of labelled values instead of a wide table */
+@media (max-width: 700px) {
+  .l-tablebox {
+    width: auto;
+  }
+  .l-chats,
+  .l-chats tbody {
+    display: block;
+    width: 100%;
+  }
+  .l-chats thead {
+    display: none;
+  }
+  .l-chats tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0 1ch;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px dashed var(--rule);
+  }
+  .l-chats td,
+  .l-chats tbody th {
+    grid-column: span 2;
+    padding: 1px 0;
+    border: 0;
+  }
+  /* chat and prototype; who and curve; messages, mean, trend; the two distances */
+  .l-chats tbody th,
+  .l-chats td:nth-child(2),
+  .l-chats td:nth-child(3),
+  .l-chats td:nth-child(4),
+  .l-chats td:nth-child(8),
+  .l-chats td:nth-child(9) {
+    grid-column: span 3;
+  }
+  .l-chats td:nth-child(n + 5)::before {
+    content: attr(data-label) ' ';
+    color: var(--text-3);
+  }
 }

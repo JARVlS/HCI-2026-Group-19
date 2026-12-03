@@ -70,6 +70,58 @@ id, the user's condition and the server time.
 - **Radial choice time:** per option, the dwell of the last `hover` (`radial`) before a `nav` via `radial`; compare with `nav.ms` for the whole gesture.
 - **Cost:** the `usage` table (tokens per user, day and task).
 
+## Self-thinking curves (DTW)
+
+The logs page's *self-thinking (DTW)* view compares the two prototypes of the A/B study, `live`
+("A · live feedback") and `nolive` ("B · no live feedback"). Code: `frontend/src/logs/dtw.ts`,
+`selfThinking.ts` (pure, tested), `Dtw.tsx`, `DtwCharts.tsx`.
+
+**The series.** One per chat (`userId` + `conversationId`): one value per sent message, in the
+order sent. The value is the thinking percent of the latest successful `score` event with key
+`thinking`, else `turn_sent.thinking`. A message with neither is a gap: skipped (the curve closes
+up) and counted. Not used: `relabel` (self-report) and the scores of guesses and answers (`guess`,
+`correct`). A message that answers a quiz is a sent message like any other. The prototype is
+`payload.prototype`; for older events the user's `condition` if it is `live` or `nolive`; else
+unknown. A chat whose events name both counts as unknown. Unknown chats are listed but are in no
+mean.
+
+**The numbers.**
+
+- **DTW distance:** the two curves are aligned so that one may run ahead or lag; the cost of a
+  matched pair is the absolute difference in percentage points; no window. **Normalised** = summed
+  cost ÷ number of matched pairs (of equally cheap paths, the shortest), so chats of different
+  length can be compared. 0 = alike; two flat curves are as far apart as their levels.
+- **Mean curve:** DTW barycenter averaging (DBA, Petitjean et al. 2011) per prototype, starting at
+  the most typical chat (the medoid), whose length it keeps. As in the paper, DBA aligns with
+  squared differences; all reported distances use absolute differences.
+- **Per chat:** mean; trend = mean of the second half − mean of the first (an odd middle value is
+  in neither); distance to each mean curve.
+- **Matrix:** normalised distance between every two chats, with the mean within A, within B and
+  between the groups (each pair of chats once).
+
+**How to read it, and its limits.**
+
+- DTW compares shape and level. It is **descriptive, not a significance test**. A larger
+  between-group than within-group mean says the groups look different in this sample, nothing about
+  why or whether it would repeat.
+- **Small n:** a few chats give a mean curve that one chat can change. Always quote n, and the mean
+  and trend next to the distances.
+- Chats of one participant are **not independent**, and each chat counts once, so a participant
+  with many chats weighs more.
+- **A position is not time**, and on a mean curve it is not "the n-th message": warping moves
+  messages onto each other. DTW can also hide *when* a change happened, which may be the thing of
+  interest.
+- Short chats (the filter starts at 3 scored messages) and skipped gaps distort shapes. Changing
+  the minimum changes who is in the means: report the value used.
+- A chat is part of its own group's mean curve, which makes its distance to that curve smaller
+  than to the other for that reason too.
+- **The judge is a model** (ADR-6), and the labels it was checked against are still a draft
+  (ADR-15). Check too that both prototypes are scored the same way; the percent from `turn_sent`
+  (rating while typing) and from `score` are not guaranteed to be given under equal conditions.
+
+The two CSV files (per chat, and the matrix) hold user and participant ids but no texts and no
+usernames. Like every export, they go in `research/exports/`.
+
 ## Reading the data correctly
 
 - A **visit** is one page load, not one person or one study session. A reload starts a new visit.
