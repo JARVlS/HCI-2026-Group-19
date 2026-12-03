@@ -277,6 +277,25 @@ def test_message_meta_round_trip_and_streaming_is_dropped(client, env, session):
     assert "streaming" not in json.loads(env.DB.rows("SELECT meta_json FROM messages")[0]["meta_json"])
 
 
+def test_a_later_sync_of_an_older_message_replaces_its_meta(client, session):
+    """The M3 trees (frontend ADR-18) keep each prompt's node in the message meta (`tree`). When a
+    later prompt restructures the tree, the frontend sends the OLDER message again with its new
+    slot, after newer messages were stored: the stored meta must follow, in place and in order."""
+    fits = {f"m{i:02d}-{'x' * 30}": [5, 1] for i in range(52)}  # a full template's worth of scores
+    node = {"status": "placed", "slot": "S1", "title": "Chain rule in backprop", "root": 2,
+            "fit": {}, "revisits": 0, "template": "implementation"}
+    put(client, session, {"conversations": [conversation()], "messages": [message("m1", tree=node)]})
+    put(client, session, {"messages": [message("m2", createdAt=T1, tree={**node, "slot": "S2", "title": "Backpropagation", "fit": fits})]})
+    # The restructure: m2 takes S1, m1 moves under it (revisited twice meanwhile).
+    put(client, session, {"messages": [message("m1", tree={**node, "slot": "S1.1", "revisits": 2}),
+                                       message("m2", createdAt=T1, tree={**node, "slot": "S1", "title": "Backpropagation", "fit": fits})]})
+    stored = get_messages(client, session).json()["messages"]
+    assert [m["id"] for m in stored] == ["m1", "m2"]
+    assert stored[0]["tree"] == {**node, "slot": "S1.1", "revisits": 2}
+    assert stored[1]["tree"]["slot"] == "S1" and stored[1]["tree"]["fit"] == fits
+    assert len(json.dumps(stored[1]["tree"])) < MAX_FIELD_CHARS // 4
+
+
 def test_nan_in_opaque_json_is_422_not_a_poisoned_row(client, session):
     raw = json.dumps({"messages": [message(classification={"confidence": float("nan")})]})
     for body in (raw, json.dumps({"messages": [message(score=float("inf"))]})):
