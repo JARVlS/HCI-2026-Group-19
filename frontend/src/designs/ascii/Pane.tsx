@@ -12,7 +12,7 @@ import type { Mode, NudgeLevel, ProviderChoice, Theme } from '../../lib/types';
 import { AsciiTreeView } from '../../shared/AsciiTreeView';
 import { useLeafJump } from './Chats';
 import { Squirrel, type Pose } from './Squirrel';
-import { Check, G, K, Radios, lower, useUi } from './ui';
+import { Check, G, K, Radios, SidebarButton, lower, useUi } from './ui';
 
 export function Pane() {
   const { state, dispatch, navigate } = useStore();
@@ -30,9 +30,7 @@ export function Pane() {
             ?
           </button>
           <Settings open={settings} setOpen={setSettings} />
-          <button className="a-icon" aria-label="Close the Arbor pane" title="close" onClick={() => dispatch({ type: 'panel', open: false })}>
-            ×
-          </button>
+          <SidebarButton />
         </span>
       </header>
 

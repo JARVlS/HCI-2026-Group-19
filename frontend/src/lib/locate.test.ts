@@ -10,7 +10,7 @@ describe('where a click landed', () => {
   it('target: the tag and the first class of the element or its nearest ancestor with one', () => {
     const pane = el('aside', 'a-pane open');
     expect(targetOf(el('button', 'a-btn on', pane))).toBe('button.a-btn');
-    expect(targetOf(el('span', '', el('button', 'a-ext', pane)))).toBe('span.a-ext');
+    expect(targetOf(el('span', '', el('button', 'a-sidebar-btn', pane)))).toBe('span.a-sidebar-btn');
     expect(targetOf(el('div', ''))).toBe('div');
   });
 

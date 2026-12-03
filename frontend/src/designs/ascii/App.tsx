@@ -1,6 +1,4 @@
 import { useEffect, useState } from 'react';
-import { mean } from '../../lib/modes';
-import { thinkingShare } from '../../lib/scores';
 import { TIME_MAX, TIME_TICKS } from '../../lib/retention';
 import { useStore } from '../../lib/store';
 import { ChatList, LeafRefs } from './Chats';
@@ -14,7 +12,7 @@ import { Pane } from './Pane';
 import { Radial } from './Radial';
 import { Tour } from './Tour';
 import { Transcript } from './Transcript';
-import { G, UiProvider, typing, useUi } from './ui';
+import { SidebarButton, UiProvider, typing, useUi } from './ui';
 import './ascii.css';
 
 /**
@@ -71,9 +69,10 @@ function Shell() {
 
   return (
     <div className="ascii">
-      <TopLine />
       <div className="a-main">
-        <main className="a-chat" aria-label="Conversation">
+        <main className={`a-chat${state.ui.panelOpen ? '' : ' is-wide'}`} aria-label="Conversation">
+          {/* Closed sidebar: its button floats at the top right of the chat, in a strip the text keeps free. */}
+          {!state.ui.panelOpen && <SidebarButton />}
           <Transcript />
           <Composer />
         </main>
@@ -90,36 +89,6 @@ function Shell() {
       <Radial />
       <Toast />
     </div>
-  );
-}
-
-/** A browser reduced to one line, so the overlay still reads as an extension on someone else's chat. */
-function TopLine() {
-  const { state, dispatch, toast, messages } = useStore();
-  const turns = messages.filter((m) => m.role === 'user' && m.classification);
-  const score = turns.length ? mean(turns.map(thinkingShare)) : 0.5;
-  return (
-    <header className="a-top">
-      <span className="a-top-nav a-dim" aria-hidden="true">
-        ‹ › ↻
-      </span>
-      <span className="a-url">
-        <span className="a-dim">https://</span>chat.example.com<span className="a-dim">/c/neural-networks</span>
-      </span>
-      <span className="a-top-ext">
-        <button
-          className={`a-ext${state.ui.panelOpen ? ' on' : ''}`}
-          aria-pressed={state.ui.panelOpen}
-          title="arbor"
-          onClick={() => dispatch({ type: 'panel', open: !state.ui.panelOpen })}
-        >
-          {state.settings.enabled ? <G score={score} /> : <span aria-hidden="true">z</span>} arbor
-        </button>
-        <button className="a-ext a-dim" onClick={() => toast('prototype: browser extensions menu')} aria-label="Extensions">
-          ⋯
-        </button>
-      </span>
-    </header>
   );
 }
 

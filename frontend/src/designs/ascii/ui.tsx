@@ -1,3 +1,4 @@
+import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HoverName, PaneKind, TreeView, ViewVia } from '../../lib/events';
 import { HoverClock } from '../../lib/hoverLog';
@@ -270,6 +271,29 @@ export function Check({ checked, onChange, children }: { checked: boolean; onCha
   return (
     <button role="checkbox" aria-checked={checked} className="a-check" onClick={() => onChange(!checked)}>
       <span aria-hidden="true">{checked ? '[x]' : '[ ]'}</span> {children}
+    </button>
+  );
+}
+
+/**
+ * Hide or show the sidebar (Arbor's pane with the knowledge tree), as in current chat apps: in the
+ * pane's header while it is open, floating at the top right of the chat while it is closed.
+ */
+export function SidebarButton() {
+  const { state, dispatch } = useStore();
+  const open = state.ui.panelOpen;
+  const label = open ? 'Hide sidebar' : 'Show sidebar';
+  const Icon = open ? PanelRightClose : PanelRightOpen;
+  return (
+    <button
+      type="button"
+      className={`a-sidebar-btn${open ? '' : ' is-floating'}`}
+      aria-label={label}
+      aria-expanded={open}
+      title={label.toLowerCase()}
+      onClick={() => dispatch({ type: 'panel', open: !open })}
+    >
+      <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
     </button>
   );
 }

@@ -71,7 +71,7 @@ body {
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   background: var(--bg);
   color: var(--text);
@@ -225,42 +225,6 @@ body {
   color: var(--text);
 }
 
-/* ───────────── Browser line ───────────── */
-.a-top {
-  display: flex;
-  align-items: center;
-  gap: 3ch;
-  height: 30px;
-  padding: 0 2ch;
-  border-bottom: 1px solid var(--rule);
-  background: var(--surface-2);
-  white-space: nowrap;
-}
-.a-url {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.a-top-ext {
-  display: flex;
-  gap: 1ch;
-}
-.a-ext {
-  padding: 0 1ch;
-  color: var(--text-2);
-}
-.a-ext.on {
-  color: var(--bg);
-  background: var(--text);
-}
-.a-ext.on .a-g-ring {
-  stroke: var(--bg);
-}
-.a-ext.on .a-g-fill {
-  stroke: var(--bg);
-}
-
 /* ───────────── Layout ───────────── */
 .a-main {
   position: relative;
@@ -270,10 +234,36 @@ body {
   overflow: hidden;
 }
 .a-chat {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+/* Hide / show the sidebar: an icon button, in the pane's header or floating over the chat's corner. */
+.a-sidebar-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 28px;
+  color: var(--text-3);
+  border: 1px solid transparent;
+}
+.a-sidebar-btn:hover {
+  color: var(--text);
+  border-color: var(--rule);
+}
+.a-sidebar-btn.is-floating {
+  position: absolute;
+  top: 6px;
+  right: 14px;
+  z-index: 4;
+  background: var(--bg);
+}
+/* With the sidebar closed the transcript keeps the button's strip free, so no text scrolls under it. */
+.a-chat.is-wide .a-log {
+  padding-right: max(3ch, 52px);
 }
 
 /* ───────────── Transcript ───────────── */
@@ -827,6 +817,7 @@ body {
 }
 .a-pane-actions {
   display: flex;
+  align-items: center;
 }
 .a-balance {
   padding: 10px 0 4px;

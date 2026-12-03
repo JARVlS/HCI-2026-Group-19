@@ -79,6 +79,13 @@ One codebase that works on desktop and iOS Safari, with full control over the in
 rendering (linter, veil, modeline need that). Arbor stays visually "an overlay on a chat". The
 mock-browser chrome in `ascii/App.tsx` stays for the study. An extension or MCP server is stretch work.
 
+*Amended 3 Dec 2026:* the mock-browser bar of the ascii design is removed (it took a row and read
+as noise rather than as an extension; this replaces "stays for the study"). The pane is a sidebar
+with a hide / show icon button as in current chat apps: in the pane's header while open, floating
+at the top right of the chat while closed. What the old "arbor" button showed stays visible
+elsewhere (paused, and the "you N%" balance, in the modeline). The classic design keeps its mock
+browser.
+
 ### ADR-2 Canonical data model (frontend owns it; backend shares or generates it, see ADR-12)
 Defined once in `frontend/src/lib/domain.ts` and mirrored by Pydantic models in
 `backend/src/models.py`. **JSON field names are camelCase on the wire** (Pydantic `alias_generator`).
