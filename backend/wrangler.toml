@@ -47,3 +47,7 @@ ANTHROPIC_BASE_URL = "https://bedrock-mantle.eu-north-1.api.aws/anthropic"
 # must not make.
 FAST_BASE_URL = "https://bedrock-mantle.eu-north-1.api.aws/v1"
 MODEL_FAST = "zai.glm-4.7"
+# The weak model behind the squirrel's questions and quizzes (task `quiz` of /api/ai/complete), on
+# the fast slot's API (FAST_BASE_URL, FAST_API_KEY). "none" sends the task to MODEL_ANALYZE instead.
+# Not yet tried against the real endpoint for generated text (only for one-token scores).
+MODEL_SQUIRREL = "zai.glm-4.7"

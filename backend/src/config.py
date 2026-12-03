@@ -68,6 +68,9 @@ class Settings:
     # The fast slot (POST /api/ai/score): an OpenAI-compatible chat completions API with logprobs.
     model_fast: str
     fast_base_url: str
+    # The weak model for the squirrel's questions and quizzes (task `quiz`), on the fast slot's API.
+    # None (MODEL_SQUIRREL = "none"): task `quiz` goes to the analysis model as before.
+    model_squirrel: str | None
 
     @classmethod
     def from_env(cls, env: Any) -> "Settings":
@@ -84,6 +87,7 @@ class Settings:
             anthropic_base_url=_text(env, "ANTHROPIC_BASE_URL").rstrip("/"),
             model_fast=_text(env, "MODEL_FAST"),
             fast_base_url=_text(env, "FAST_BASE_URL").rstrip("/"),
+            model_squirrel=_effort(env, "MODEL_SQUIRREL"),  # same "none" convention
         )
 
 

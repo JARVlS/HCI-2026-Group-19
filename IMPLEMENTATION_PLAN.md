@@ -1498,6 +1498,10 @@ participant only does the check-in: a covariate for the A/B analysis at about on
   the graph (self-reported, lower trust).
 - **S5** Remove the classic design if nobody needs it.
 
+**Squirrel model (3 Dec 2026):** task `quiz` of `/api/ai/complete` can go to a weak model on the fast
+slot's API (`MODEL_SQUIRREL`, `none` = the analysis model), for the squirrel's questions and quizzes
+(backend/docs/api.md). Open: a live check of `zai.glm-4.7` writing JSON before relying on it.
+
 ---
 
 ## 7. Open questions for the team (decide before the named milestone)

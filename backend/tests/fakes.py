@@ -84,6 +84,7 @@ def make_env(**overrides: str) -> SimpleNamespace:
         "TOTAL_TOKEN_BUDGET": "100000000",
         "ANTHROPIC_BASE_URL": "https://api.anthropic.test",
         "MODEL_FAST": "fast-model",
+        "MODEL_SQUIRREL": "none",
         "FAST_BASE_URL": "https://fast.test/v1/",
         **SECRETS,
         **overrides,

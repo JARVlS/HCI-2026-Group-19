@@ -137,7 +137,8 @@ What the server decides per task (from `[vars]` in `wrangler.toml`):
 | task | model | max_tokens | effort |
 |---|---|---|---|
 | `chat` | `MODEL_CHAT` (`claude-sonnet-5-5`) | `MAX_TOKENS_CHAT` (4096) | `EFFORT_CHAT` (`low`, or `none`) |
-| `analyze`, `tree`, `quiz` | `MODEL_ANALYZE` (`claude-haiku-5-5`) | `MAX_TOKENS_JSON` (4096) | `EFFORT_ANALYZE` (`low`, or `none`) |
+| `analyze`, `tree` | `MODEL_ANALYZE` (`claude-haiku-5-5`) | `MAX_TOKENS_JSON` (4096) | `EFFORT_ANALYZE` (`low`, or `none`) |
+| `quiz` | `MODEL_SQUIRREL`, the weak model (below); `none`: as `analyze` | 700 (with `none`: `MAX_TOKENS_JSON`) | none |
 
 The client cannot choose the model or `max_tokens`: unknown fields such as `model` are a 422.
 Both models think before answering (adaptive thinking is on by default); thinking tokens count
@@ -157,6 +158,13 @@ the schema needs `"additionalProperties": false` and a `required` list, for exam
     "type": "object", "additionalProperties": false, "required": ["label", "mode"],
     "properties": { "label": { "type": "string" }, "mode": { "enum": ["own", "together", "ai"] } } } } } }
 ```
+
+**Task `quiz` on the weak model** (the squirrel's questions and quizzes). With `MODEL_SQUIRREL` set
+to a model name, the call goes to the fast slot's API (`FAST_BASE_URL`, secret `FAST_API_KEY`)
+instead of Claude. Request, response, limits and budgets are the same; the tokens count under task
+`quiz`. That API gets no structured-output option: the schema is put into the system prompt and the
+JSON object is cut out of the answer, so the frontend must validate its shape. No object, or a
+cut-off one, is a 502 (`invalid_model_output`, `output_truncated`).
 
 Response (not streamed):
 
