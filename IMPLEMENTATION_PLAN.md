@@ -1151,6 +1151,18 @@ message mode (tune prompts until it is, or report honestly).
 ### M6 Study instrumentation and conditions (FE + BE, Dec 1–5) ⇢ M5, M3 results
 - [ ] `lib/study.ts`: `StudyConfig` from `?pid&cond` (ADR-9); a visible but unobtrusive
       participant badge only in `?debug=1`.
+      *3 Dec 2026:* first step built, as `src/study/` (`conditions.ts`, `study.ts`, `current.ts`),
+      for a first A/B comparison, **real-time feedback vs. none**: `live` (prototype A: the score
+      while typing) and `nolive` (prototype B: no score line, no draft scoring, nothing reacting to
+      a draft). One build, one configuration. Everything after send is identical (labels, tree,
+      scoring at send, veil), and so is the guided tour. `?cond=a|b|live|nolive` and `?pid`,
+      saved (`arbor.study.v1`), default `live`; sent with `POST /api/session`; browser storage per
+      participant and condition; a `pid` skips the welcome screen. Every usage event carries
+      `prototype`; the logs page shows it on visits. Backend unchanged. Note the differences that
+      remain between the groups: in B the score is fetched at send, so its replies can start up to
+      2.5 s later than A's. Still open: the participant badge in `?debug=1` (not built), the study
+      task, and whether this comparison replaces or joins the conditions below (it is close to
+      ADR-9's second candidate, but that one hides every score; here only the live one).
 - [ ] **Conditions as data** in `study/conditions.ts`: both use the M3-optimal planner
       (`planner-params.json` from `research/`); **A = `split-chats`**, **B = `split-trees`**
       (ADR-9; confirm with TA). Same prototype, same task. Candidate DVs: time and errors to

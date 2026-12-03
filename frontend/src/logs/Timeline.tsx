@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { conditionBadge } from '../study/conditions';
 import { save, visitEvents } from './client';
 import { GROUPS, groupOf, isNoise, type Group } from './legend';
 import type { Fail } from './Logs';
@@ -39,12 +40,22 @@ export function Timeline({ token, visit, fail }: { token: string; visit: AdminVi
   }, [token, visit, fail, attempt]);
 
   const { name, guest } = who(visit);
+  const prototypes = prototypesOf(events, visit.condition);
   const title = (
     <header className="l-detail-head">
       <h2>
         {name}
         {guest && <span className="l-dim"> · guest</span>}
       </h2>
+      {prototypes.length > 0 && (
+        <p>
+          {prototypes.map((x) => (
+            <span key={x} className="l-proto">
+              {x}
+            </span>
+          ))}
+        </p>
+      )}
       <p className="l-dim">
         {[localTime(visit.first), lasted(visit), visit.condition && `condition ${visit.condition}`, visit.design, `${visit.events} events`, `user ${visit.userId}`, visit.visit ? `visit ${visit.visit}` : 'events without a visit id']
           .filter(Boolean)
@@ -87,6 +98,13 @@ export function Timeline({ token, visit, fail }: { token: string; visit: AdminVi
       {tab === 'events' ? <Events visit={visit} events={events} /> : <Heatmap events={events} />}
     </div>
   );
+}
+
+/** The prototypes a visit's events were logged under (what was on screen); before they are loaded, the user's condition. */
+function prototypesOf(events: readonly AdminEvent[] | null, condition: string | null): string[] {
+  const logged = new Set((events ?? []).flatMap((e) => conditionBadge(e.payload.prototype) ?? []));
+  const fallback = conditionBadge(condition);
+  return logged.size ? [...logged] : fallback ? [fallback] : [];
 }
 
 function Events({ visit, events }: { visit: AdminVisit; events: AdminEvent[] }) {

@@ -39,7 +39,7 @@ export function useConcepts(): Concept[] {
       target: '.a-modeline',
       principle: 'ambient awareness · calm technology',
       body: 'like vim’s -- insert --, the bar at the bottom says what is going on right now, which keys work in this moment, and how much of the thinking in this chat was yours. it sits in the periphery and never asks for attention.',
-      try: 'start typing, look at the bottom',
+      try: 'look at the bottom',
       run: () => ui.fill('I think '),
     },
     {

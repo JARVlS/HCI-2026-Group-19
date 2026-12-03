@@ -24,7 +24,7 @@ type Loose<P> = P extends unknown ? Partial<P> : never;
 type PayloadOf<T extends EventType> = Loose<Extract<UsageEvent, { type: T }>['payload']>;
 
 /** The envelope every payload carries (`telemetry.ts`, the backend's conversationId): shown in the header and the raw json, not in a line. */
-const ENVELOPE = new Set(['visit', 'seq', 'design', 'conversationId']);
+const ENVELOPE = new Set(['visit', 'seq', 'design', 'prototype', 'conversationId']);
 
 const isText = (x: unknown): x is string => typeof x === 'string' && x !== '';
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);

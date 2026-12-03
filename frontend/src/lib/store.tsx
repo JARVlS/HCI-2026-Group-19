@@ -4,9 +4,10 @@ import type { TestReport } from '../ai/own/provider';
 import type { Role } from '../ai/own/setup';
 import type { Provider } from '../ai/provider';
 import { isLiveChoice } from '../ai/providers';
+import { study, studyStorage } from '../study/current';
 import { createApp, save, SETTINGS_KEY, type StoreAction } from './app';
 import type { Conversation, Id, ISO, Message } from './domain';
-import { scoreFnOf, type ScoreFn } from './draftScore';
+import type { ScoreFn } from './draftScore';
 import type { UsageEvent } from './events';
 import { bindHistory } from './history';
 import type { NavVia, View } from './nav';
@@ -56,14 +57,6 @@ function groveRowsOf(groves: Grove[]): string[][] {
   const ids = groves.map((g) => g.id);
   const k = Math.floor(ids.length / 2);
   return k ? [ids.slice(0, k), ids.slice(k)] : [ids];
-}
-
-function browserStorage() {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
 }
 
 function tabStorage() {
@@ -117,7 +110,12 @@ interface Ctx {
   canQuiz: (conceptId: Id) => boolean;
   /** Send a message (`SendInput` in `turn.ts`: predict → reveal, the composer's rating). Returns the new message's id (undefined: not sent). */
   send: App['send'];
-  /** The fast model's rating, for the composer's live score (`draftScore.ts`); null when the provider has none (own model with scores off). */
+  /**
+   * The study's prototype A (true, the default) or B (`study/conditions.ts`). False: nothing may
+   * react to a draft's thinking, no score line and no draft scoring; everything after send is the same.
+   */
+  liveFeedback: boolean;
+  /** The fast model's rating, for the composer's live score (`draftScore.ts`); null without live feedback, or when the provider gives no scores. */
   scoreDraft: ScoreFn | null;
   /** Stop the reply that is streaming. */
   stop: () => void;
@@ -163,7 +161,8 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
   const [app] = useState(() =>
     createApp({
       params: urlParams(),
-      storage: browserStorage(),
+      storage: studyStorage,
+      study,
       session: tabStorage(),
       backend: remoteBackend(session),
       build: import.meta.env.VITE_DEFAULT_PROVIDER,
@@ -195,7 +194,7 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
   useEffect(() => {
     if (state.settings === initialSettings.current) return;
     const { provider: _, ...rest } = state.settings;
-    save(browserStorage(), SETTINGS_KEY, JSON.stringify(rest));
+    save(studyStorage, SETTINGS_KEY, JSON.stringify(rest));
   }, [state.settings]);
 
   useEffect(() => () => app.stop(), [app]);
@@ -206,7 +205,7 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
   const canQuiz = useCallback((id: Id) => (provider.canQuiz ? provider.canQuiz(id) : true), [provider]);
   // `own` switches its scores on and off in settings without a new provider: `canScore` keys the memo too.
   const canScore = Boolean(provider.score);
-  const scoreDraft = useMemo(() => scoreFnOf(provider), [provider, canScore]);
+  const scoreDraft = useMemo(() => app.scoreDraft(), [app, provider, canScore]);
 
   // Projections. They depend only on the domain entities, so streaming text does not recompute them.
   const { concepts, attempts, trees, edges, conversations } = state.domain;
@@ -292,6 +291,7 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
       demoPrompts: provider.demoPrompts ?? state.session.demoPrompts,
       canQuiz,
       send: app.send,
+      liveFeedback: app.liveFeedback,
       scoreDraft,
       stop: app.stop,
       retry: app.retry,

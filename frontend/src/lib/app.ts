@@ -4,9 +4,12 @@ import { parseSetup } from '../ai/own/setup';
 import type { Provider } from '../ai/provider';
 import { chooseProvider, createProvider, isLiveChoice } from '../ai/providers';
 import { demoFixture } from '../ai/scripted/fixture';
+import { CONDITIONS } from '../study/conditions';
+import { NO_STUDY, type Study } from '../study/study';
 import { readAccount } from './account';
 import { newConversation } from './chats';
 import type { Id, ISO } from './domain';
+import { scoreFnOf } from './draftScore';
 import { cut, eventsOf, type EventEnv, type UsageEvent } from './events';
 import { createLive, type Backend, type Live } from './live';
 import { locate } from './locate';
@@ -170,6 +173,8 @@ export interface AppOptions {
   backend: Backend;
   /** The build default for the provider (VITE_DEFAULT_PROVIDER). */
   build?: string;
+  /** The participant and the prototype they get (`study/`); default: none, the live prototype. */
+  study?: Study;
   /** Tests: answer every turn with this provider. */
   provider?: Provider;
   /** Browser events that trigger saving; null in tests that do not need them. */
@@ -204,6 +209,9 @@ export type App = ReturnType<typeof createApp>;
 
 export function createApp(opts: AppOptions) {
   const { storage, backend } = opts;
+  const study = opts.study ?? NO_STUDY;
+  /** Fixed for the visit: no setting or command changes it. */
+  const { liveFeedback } = CONDITIONS[study.condition];
   const newId = opts.newId ?? (() => crypto.randomUUID());
   const now = opts.now ?? (() => new Date().toISOString());
   const queue = new SyncQueue({
@@ -217,7 +225,7 @@ export function createApp(opts: AppOptions) {
     owner: () => fingerprint(stored(storage, SESSION_KEY)),
     context: () => {
       const s = store.getState();
-      return { design: s.settings.design, conversationId: s.session.activeConversationId };
+      return { design: s.settings.design, conversationId: s.session.activeConversationId, prototype: study.condition };
     },
     onReject: (message) => store.dispatch({ type: 'toast', text: message }),
     now,
@@ -380,6 +388,10 @@ export function createApp(opts: AppOptions) {
     log,
     track,
     provider,
+    /** Does this prototype give feedback while writing (condition A)? False: no score line, no draft scoring. */
+    liveFeedback,
+    /** The rating of drafts while they are typed; null without live feedback or without a provider that rates. */
+    scoreDraft: () => (liveFeedback ? scoreFnOf(provider()) : null),
     /** Settings → model: the keys, test connection and the endpoints' model lists. */
     keys,
     own,

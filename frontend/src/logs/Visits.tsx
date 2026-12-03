@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { conditionBadge } from '../study/conditions';
 import { lasted, localTime, matchesUser, visitKey, who, type AdminVisit } from './visit';
 
 interface Props {
@@ -40,6 +41,7 @@ export function Visits({ visits, next, loading, error, selected, onSelect, onRel
         {shown.map((v) => {
           const { name, guest } = who(v);
           const key = visitKey(v);
+          const prototype = conditionBadge(v.condition);
           return (
             <li key={key}>
               <button className={`l-visit${key === current ? ' on' : ''}`} onClick={() => onSelect(v)} aria-current={key === current}>
@@ -49,8 +51,9 @@ export function Visits({ visits, next, loading, error, selected, onSelect, onRel
                   {name}
                   {guest && <span className="l-dim"> · guest</span>}
                 </span>
+                {prototype && <span className="l-proto">{prototype}</span>}
                 <span className="l-visit-meta l-dim">
-                  {[v.condition && `cond ${v.condition}`, v.design, `${v.events} ev`, `${v.turns} ${v.turns === 1 ? 'turn' : 'turns'}`, v.visit === null && 'no visit id'].filter(Boolean).join(' · ')}
+                  {[!prototype && v.condition && `cond ${v.condition}`, v.design, `${v.events} ev`, `${v.turns} ${v.turns === 1 ? 'turn' : 'turns'}`, v.visit === null && 'no visit id'].filter(Boolean).join(' · ')}
                 </span>
               </button>
             </li>

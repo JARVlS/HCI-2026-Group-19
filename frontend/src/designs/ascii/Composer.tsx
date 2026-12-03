@@ -14,7 +14,8 @@ import { G, K, lower, useUi } from './ui';
  * The prompt: a live score while you type, and a command line when you start with "/".
  * The score never changes the layout while you type (ADR-14): it sits on one line of fixed height
  * above the prompt. Only the model judges (`lib/draftScore.ts`): until it has rated exactly what
- * is in the prompt, the line is blurred and says how to get a rating.
+ * is in the prompt, the line is blurred and says how to get a rating. The study's prototype B has
+ * no such line at all (`study/conditions.ts`).
  */
 
 /** What sending will do, in the words of the tree (feedforward). */
@@ -28,10 +29,11 @@ const AFTER: Record<Mode, string> = {
 const UNLOGGED_ARGS = new Set(['provider']);
 
 export function Composer() {
-  const { state, dispatch, send, stop, busy, demoPrompts, messages, scoreDraft, track } = useStore();
+  const { state, dispatch, send, stop, busy, demoPrompts, messages, liveFeedback, scoreDraft, track } = useStore();
   const { focusPrompt } = useUi();
   const { enabled: arborOn, nudge } = state.settings;
-  const lint = arborOn && nudge !== 'off';
+  /** The score while typing: not in the study's prototype B (nothing of it, no calls), nor when arbor is paused or nudges are off. */
+  const lint = liveFeedback && arborOn && nudge !== 'off';
   /** Predict → reveal: a prompt the judge reads as delegating gets its answer veiled. */
   const veilDelegated = arborOn && nudge === 'active' && !state.session.pendingQuiz;
   const [text, setText] = useState('');

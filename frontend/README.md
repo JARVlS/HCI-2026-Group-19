@@ -237,7 +237,7 @@ What the log can answer, how to derive the study measures and what is still miss
 
 Left out on purpose: every keystroke and word (the counts are in `compose`), hovering the brushing highlight (`highlight`), the arrow keys in pickers, typing on the welcome screen and its overlay (`session_start.signedIn` and `command` `signup`/`login` show the outcome).
 
-Each event has an `id`, its `type`, `clientTs`, and `conversationId` (the chat it is about, else the open one); its payload carries `visit` (random per page load), `seq` (its order in the visit) and `design`. The backend adds the user, the user's condition and the server time. Seconds per view are worked out in the analysis from `view_start`, `view_change`, `page_hidden`, `page_visible` and the idle stretches (`idle_start`, `idle_end`).
+Each event has an `id`, its `type`, `clientTs`, and `conversationId` (the chat it is about, else the open one); its payload carries `visit` (random per page load), `seq` (its order in the visit), `design` and `prototype` (`live` or `nolive`, [the study's prototypes](#the-studys-two-prototypes-a-and-b); events logged before 3 Dec 2026 have none). Every sent message ends up with its thinking score in the log, in both prototypes: `turn_sent.thinking` (percent) when it was rated before send, else a `score` event with `key` `thinking`, `userMessageId` and `conversationId` (`failed: true` if the model could not be reached, also after a second try; a page closed within a few seconds of sending can lose it). The backend adds the user, the user's condition and the server time. Seconds per view are worked out in the analysis from `view_start`, `view_change`, `page_hidden`, `page_visible` and the idle stretches (`idle_start`, `idle_end`).
 
 **Sending** (`src/lib/telemetry.ts`): events wait in a queue mirrored in localStorage (`arbor.events.v1`, so a reload loses nothing) and go out in batches of at most 200, about 4 s after the first one waiting. When the tab is hidden or closed, what is left goes at once with `keepalive` (at most 5 KB: the sync queue may use 60 KB of the browser's 64 KB). Network errors, 401, 429 and 5xx are tried again after 1 s, 2 s, 4 s … (at most 30 s) and at once when the browser is back online, without a word to the user. A 4xx is a bug in what we send: those events are dropped, the console says why, and one toast per visit says *usage log not saved: …*. The mirror keeps at most 2,000 events and 1 MB of JSON (`MIRROR_BYTES`: localStorage has about 5 MB per site and the sync queue that saves the chats needs its room); past either cap the oldest go and an `events_dropped` event says how many. With `keepalive` an event bigger than the 5 KB budget goes alone; if that send fails it stays in the mirror for the next try or visit.
 
@@ -250,7 +250,7 @@ Each event has an `id`, its `type`, `clientTs`, and `conversationId` (the chat i
 **https://hci-2026-group-19.pages.dev/logs** (no slash at the end): the usage log for the study team, so you can see what one person did in one visit and get the data out. Not linked from the app; share the address in the team. `noindex`, so search engines skip it. Code: `logs.html` (a second Vite entry next to `index.html`, see `vite.config.ts`) and `src/logs/`.
 
 - **Token:** the backend's admin token (`ADMIN_TOKEN`, ask whoever runs the Worker). Kept in this tab's sessionStorage (`arbor.logs.token`, gone when the tab closes), never in localStorage, the url or the console; *forget token* drops it. A wrong token shows the backend's message.
-- **Visits** (`GET /api/admin/visits`, newest first, *load older* for the next 100): start in your local time, how long it lasted, who (username, else participant id, else the start of the user id; *guest* without an account), condition, design, events and turns. The filter looks at the loaded visits only.
+- **Visits** (`GET /api/admin/visits`, newest first, *load older* for the next 100): start in your local time, how long it lasted, who (username, else participant id, else the start of the user id; *guest* without an account), condition, design, events and turns, and for a study condition a badge (*A · live feedback* / *B · no live feedback*; a visit's own page takes it from the logged `prototype`, which is what was on screen). The filter looks at the loaded visits only.
 - **One visit** (all its events, `GET /api/admin/events`, 1,000 per request, with a running count): mm:ss since the start, the type, one readable line from the payload, and the texts in full (message, reply, draft, guess, paste, copied text). Click a row for its raw JSON. Filters: the groups (writing, replies, tree pane, navigation, page), one type (then groups and noise do not apply), a search over the payload values, and *hide noise* (on at first: `message_rest`, `hint_hover`, `resize`, `idle_start`, `idle_end`). The header: browser, window (and its last size), screen, language, answers, theme, account, url parameters, turns, and the pane's time as tree vs. outline (`paneTime` in `src/logs/visit.ts`: only while the ASCII pane is open, the forest closed, the tab visible and the visitor not idle; sheets over the pane are not taken out; left out when the visit has no `view_start` or no `session_start`).
 - **What is logged:** every event type with its group and one sentence (`src/logs/legend.ts`, a `Record` over `UsageEvent['type']`: a new event does not compile without its line, and `src/logs/summary.ts` needs its readable line too), what is never logged, and that the demo logs nothing.
 - **Heatmap:** *heatmap* next to *events* for one visit, and *heatmap (all visits)* in the top bar (loads every `click`, `hover` and `nav` event). Clicks orange, hovers blue (bigger the longer), thin lines from a click to the next one when it came within the threshold (slider 0.5 to 10 s; *no typing between* leaves out pairs with keys pressed in between). Filters: view, mouse or touch, condition. Drawn in the window size most points have (rounded to 50 px); points from windows more than 15 % off are left out of the drawing and counted, the tables keep them. Behind it, on request, the app as the demo shows it in the chosen view (an iframe of `/?demo=1`, faint, not clickable; the demo writes no storage). Tables: *from part to part* (region to region within the threshold, median gap), *hovers* (times, median, total, share with a click while there), *radial menu* (each option: times pointed at, median dwell, times chosen). Code: `src/logs/Heatmap.tsx`, the pure parts in `src/logs/heat.ts`.
@@ -281,6 +281,23 @@ Each event has an `id`, its `type`, `clientTs`, and `conversationId` (the chat i
 6. **Brushing & linking**: hover a leaf to light its path down to the roots, read its card and highlight its message, or click it to jump there.
 7. **Zoom out**: click **Forest**, or pinch out on the tree. The camera starts on the current tree and pulls back to the whole forest. Hover a tree to highlight related trees. Click one to zoom in (labels appear, and a drawer lists concepts to revisit). Search for "gradient" to filter. Press `Esc` to step back out one level.
 
+## The study's two prototypes (A and B)
+
+One build, one configuration (`src/study/conditions.ts`, ADR-9):
+
+| Prototype | Open with | While writing |
+|---|---|---|
+| **A**, condition `live` (default) | `https://hci-2026-group-19.pages.dev/?pid=P07-k3x9&cond=a` | the live score line, blurred until rated; modeline badge, prompt colour and squirrel follow it |
+| **B**, condition `nolive` | `https://hci-2026-group-19.pages.dev/?pid=P08-m2qd&cond=b` | nothing: no score line, no draft scoring calls, nothing reacts to the draft |
+
+Everything else is the same: the labels on sent messages, the tree, scoring at send, predict → reveal, settings, commands and the guided tour. The app never says which one it is, and no setting or command changes it.
+
+- `cond` takes `a`, `b`, `live` or `nolive`; `pid` is the participant id (up to 64 characters; random-looking, not a name). Both are saved in the browser (`arbor.study.v1`), so a reload without them keeps them. A new `pid` without `cond` gets A. `?cond=off` forgets them.
+- With either given, everything the app keeps in localStorage (session token, unsaved changes, settings, the seen tour) is kept per participant and condition, so a shared computer starts each participant fresh; without them nothing changes for existing users. A participant (`pid`) is a guest without the welcome screen.
+- `POST /api/session` gets `participantId` and `condition`. For a `participantId` it already knows, the backend returns that user with the condition it stored first; the log's `prototype` is what the participant actually saw.
+- Demo for the team: `/?demo=1&cond=b`.
+- Give participants live answers (`provider=arbor`, the production default). An own model without token probabilities gives no scores, in either prototype.
+
 ## URL parameters for user tests
 
 | Parameter | Effect |
@@ -288,6 +305,7 @@ Each event has an `id`, its `type`, `clientTs`, and `conversationId` (the chat i
 | `?intro=0` / `?intro=1` | skip the first-visit tour / show the one-page intro instead (classic: skip / force its onboarding) |
 | `?provider=arbor\|own\|scripted` | live Claude and your saved chats, your own model and your saved chats, or the scripted demo, for this visit (not saved) |
 | `?demo=1` | the scripted demo for this visit, whatever is saved or in `?provider`: no request to the backend at all |
+| `?cond=a\|b` / `?pid=<id>` | the study's prototype and participant, remembered; `?cond=off` forgets them ([above](#the-studys-two-prototypes-a-and-b)) |
 | `?welcome=1` | show the welcome screen (log in, sign up, continue as guest) again; live mode only |
 | `?empty=1` | start the demo from an empty chat (the tree grows from a seed); scripted only |
 | `?nudge=off\|gentle\|active` | nudge level |
@@ -377,6 +395,7 @@ Learning-science background for the interventions: the *generation effect* (a fi
 src/
   App.tsx                 the welcome screen on a first live visit, then one store and the chosen design (lazy-loaded, so only its CSS is on the page)
   Welcome.tsx, welcome.css  log in, sign up, continue as guest (also as an overlay from settings and /signup, /login)
+  study/                  the A/B study: the two prototypes (conditions.ts), ?pid&cond and per-participant storage (study.ts, current.ts)
   lib/                    shared by every design; pure modules have a *.test.ts next to them
     store.tsx             React side of the store: context and memoized projections (chat list, grown in, crowns)
     app.ts                the store without React: initial state from URL + storage, turns, chats, demo vs live mode

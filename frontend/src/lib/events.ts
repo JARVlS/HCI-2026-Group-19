@@ -20,7 +20,7 @@ import type { Mode, ProviderChoice, ScoreKey, Settings, Theme } from './types';
  * labels, command arguments and toasts, each cut to MAX_TEXT characters (its `chars` field keeps
  * the real length, so a cut shows). Never logged: the session token, passwords, the own-model keys
  * (`ai/own/keys.ts`), a full endpoint URL (only its host) and the username (the backend files every
- * event under the user id). `telemetry.ts` adds the envelope (`visit`, `seq`, `design`) and sends
+ * event under the user id). `telemetry.ts` adds the envelope (`visit`, `seq`, `design`, `prototype`) and sends
  * them (`POST /api/events`), in live mode only.
  */
 
