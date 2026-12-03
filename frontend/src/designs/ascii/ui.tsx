@@ -1,3 +1,4 @@
+import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HoverName, PaneKind, TreeView, ViewVia } from '../../lib/events';
 import { HoverClock } from '../../lib/hoverLog';
@@ -216,6 +217,15 @@ function param(name: string) {
 export function G({ score, mode, className = '' }: { score?: number; mode?: Mode; className?: string }) {
   const s = score ?? (mode ? MODE_SCORE[mode] : 0);
   const c = 2 * Math.PI * 2.5;
+  // Neither given: not rated (yet). A dashed ring, so it is never read as one of the three.
+  if (score === undefined && !mode)
+    return (
+      <span className={`a-g ${className}`} aria-hidden="true">
+        <svg viewBox="0 0 12 12">
+          <circle className="a-g-ring is-none" cx="6" cy="6" r="5" strokeDasharray="2.4 2" />
+        </svg>
+      </span>
+    );
   return (
     <span className={`a-g ${className}`} aria-hidden="true">
       <svg viewBox="0 0 12 12">
@@ -270,6 +280,29 @@ export function Check({ checked, onChange, children }: { checked: boolean; onCha
   return (
     <button role="checkbox" aria-checked={checked} className="a-check" onClick={() => onChange(!checked)}>
       <span aria-hidden="true">{checked ? '[x]' : '[ ]'}</span> {children}
+    </button>
+  );
+}
+
+/**
+ * Hide or show the sidebar (Arbor's pane with the knowledge tree), as in current chat apps: in the
+ * pane's header while it is open, floating at the top right of the chat while it is closed.
+ */
+export function SidebarButton() {
+  const { state, dispatch } = useStore();
+  const open = state.ui.panelOpen;
+  const label = open ? 'Hide sidebar' : 'Show sidebar';
+  const Icon = open ? PanelRightClose : PanelRightOpen;
+  return (
+    <button
+      type="button"
+      className={`a-sidebar-btn${open ? '' : ' is-floating'}`}
+      aria-label={label}
+      aria-expanded={open}
+      title={label.toLowerCase()}
+      onClick={() => dispatch({ type: 'panel', open: !open })}
+    >
+      <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
     </button>
   );
 }

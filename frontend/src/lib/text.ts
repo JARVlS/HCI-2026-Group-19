@@ -30,3 +30,13 @@ export function fitText(text: string, maxWidth: number, font: string): string {
 
 export const LEAF_FONT = '400 12px Inter, -apple-system, system-ui, sans-serif';
 export const BRANCH_FONT = '600 12.5px Inter, -apple-system, system-ui, sans-serif';
+
+/**
+ * Cut a long text for a model call, keeping its start and its end: a tutor's question to the student
+ * is usually the last thing in a reply, and an answer typed after a quoted question is at the end.
+ */
+export function cutMiddle(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const head = Math.round(max / 3);
+  return `${text.slice(0, head)} […] ${text.slice(text.length - (max - head))}`;
+}

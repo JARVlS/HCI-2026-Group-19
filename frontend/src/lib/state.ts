@@ -77,7 +77,8 @@ export interface State {
 export interface AnalysisPatch {
   conversationId: Id;
   userMessageId: Id;
-  classification: Classification;
+  /** The analysis's label; absent when it has none (the demo, for a message its fixture does not rate). */
+  classification?: Classification;
   created: Concept[];
   attempts: ConceptAttempt[];
   subjectId?: Id;
@@ -103,8 +104,8 @@ export type Action =
   | { type: 'turnStopped'; conversationId: Id; userMessageId: Id }
   | { type: 'analysisDone'; patch: AnalysisPatch }
   | { type: 'analysisFailed'; conversationId: Id; userMessageId: Id }
-  /** A fast score of a user message started, failed or landed (live mode). */
-  | { type: 'score'; userMessageId: Id; key: ScoreKey; value: ScoreState }
+  /** A fast score of a user message started, failed or landed; null: there is no score for it after all. */
+  | { type: 'score'; userMessageId: Id; key: ScoreKey; value: ScoreState | null }
   | { type: 'reclassify'; id: Id; mode: Mode }
   | { type: 'reveal'; id: Id; guess: string }
   | { type: 'settings'; patch: Partial<Settings> }
@@ -189,13 +190,13 @@ function applyAnalysis(d: DomainState, p: AnalysisPatch): DomainState {
 
   // What the user did while the analysis was on its way wins over it. A scored message (live)
   // takes its numbers from the fast scores, which may have landed first (`scores.ts`).
-  let classification = p.classification;
+  let classification = p.classification ?? user.classification;
   let adjust: ((a: ConceptAttempt) => ConceptAttempt) | null = null;
   if (user.classification?.overridden) {
     const mode = user.classification.mode;
-    classification = { ...p.classification, mode, overridden: true };
+    classification = { ...(p.classification ?? user.classification), mode, overridden: true };
     adjust = (a) => ({ ...a, mode, independence: MODE_SCORE[mode], source: 'override' });
-  } else if (!user.scores && reply?.guess && p.classification.mode === 'ai') {
+  } else if (!user.scores && reply?.guess && p.classification?.mode === 'ai') {
     classification = { ...p.classification, mode: 'together', reasons: [...p.classification.reasons, REVEAL_REASON] };
     adjust = (a) => (a.mode === 'ai' ? { ...a, mode: 'together', independence: MODE_SCORE.together, source: 'reveal', reasons: [...a.reasons, REVEAL_REASON] } : a);
   }
@@ -281,10 +282,15 @@ function domainReducer(d: DomainState, a: Action): DomainState {
     case 'score': {
       const found = findMessage(d, a.userMessageId);
       if (!found) return d;
-      const scores = { ...found.msg.scores, [a.key]: a.value };
-      const next = mapMessages(d, found.conversationId, (m) =>
-        m.id === a.userMessageId ? { ...m, scores, classification: m.classification && scoredLabel(m.classification, scores) } : m,
-      );
+      const scores = { ...found.msg.scores };
+      if (a.value === null) delete scores[a.key];
+      else scores[a.key] = a.value;
+      const next = mapMessages(d, found.conversationId, (m) => {
+        if (m.id !== a.userMessageId) return m;
+        const { scores: _, classification: c, ...rest } = m;
+        const classification = scoredLabel(c, scores);
+        return { ...rest, ...(classification && { classification }), ...(Object.keys(scores).length > 0 && { scores }) };
+      });
       return { ...next, attempts: scoredAttempts(next.attempts, a.userMessageId, scores) };
     }
     case 'reclassify': {

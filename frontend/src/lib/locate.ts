@@ -17,7 +17,6 @@ export const REGIONS: readonly (readonly [string, string])[] = [
   ['pane', '.a-pane'],
   ['composer', '.a-composer'],
   ['transcript', '.a-chat'],
-  ['top', '.a-top'],
   ['modeline', '.a-modeline'],
 ];
 

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { Mode } from '../src/lib/types';
-import { leaveOneOut, tokens, trainBayes } from './bayes';
 import { LINTER_SET } from './linter-set';
 import { accuracy, confusion, kappa, macroF1, perClass } from './metrics';
 
@@ -40,33 +39,17 @@ describe('agreement metrics', () => {
   });
 });
 
-describe('naive Bayes baseline', () => {
-  it('uses words and word pairs', () => {
-    expect(tokens('I think it’s fine')).toEqual(['i', 'think', "it's", 'fine', 'i_think', "think_it's", "it's_fine"]);
-  });
-
-  it('learns an obvious split and returns probabilities that sum to 1', () => {
-    const nb = trainBayes([
-      { text: 'write me a summary', label: 'ai' },
-      { text: 'write my essay', label: 'ai' },
-      { text: 'i think it is because', label: 'own' },
-      { text: 'my guess is that', label: 'own' },
-      { text: 'why does it', label: 'together' },
-    ]);
-    const r = nb.predict('write a summary please');
-    expect(r.mode).toBe('ai');
-    expect(r.p.own + r.p.together + r.p.ai).toBeCloseTo(1);
-    expect(nb.predict('i think so').mode).toBe('own');
-  });
-
-  it('leave-one-out never sees the case it predicts', () => {
-    expect(leaveOneOut(LINTER_SET.slice(0, 12))).toHaveLength(12);
-  });
-});
-
 describe('linter set', () => {
-  it('every class has cases and no text is there twice', () => {
+  it('every class has cases and no case is there twice', () => {
     for (const m of ['own', 'together', 'ai'] as Mode[]) expect(LINTER_SET.filter((c) => c.label === m).length).toBeGreaterThan(30);
-    expect(new Set(LINTER_SET.map((c) => c.text)).size).toBe(LINTER_SET.length);
+    expect(new Set(LINTER_SET.map((c) => `${c.previous ?? ''}|${c.text}`)).size).toBe(LINTER_SET.length);
+  });
+
+  it('has cases in context: answers to the tutor, follow-ups, non-sequiturs and quoted questions', () => {
+    for (const tag of ['answer', 'followup', 'nonsequitur', 'quoted']) {
+      const cases = LINTER_SET.filter((c) => c.tags?.includes(tag));
+      expect(cases.length, tag).toBeGreaterThan(2);
+      expect(cases.every((c) => c.previous), tag).toBe(true);
+    }
   });
 });

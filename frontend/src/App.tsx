@@ -1,13 +1,14 @@
 import { lazy, Suspense, useMemo, useState, type CSSProperties } from 'react';
 import { chooseProvider, isLiveChoice } from './ai/providers';
-import { logOut, readAccount, type Account } from './lib/account';
+import { continueAsGuest, logOut, readAccount, type Account } from './lib/account';
 import { PROVIDER_KEY, SETTINGS_KEY } from './lib/app';
 import { StoreProvider, useStore } from './lib/store';
 import type { Design } from './lib/types';
+import { study, studyStorage } from './study/current';
 import { AccountContext, Welcome, type AccountControls, type WelcomeMode } from './Welcome';
 
 /**
- * Arbor comes in several design styles that share one store (conversation, classifier,
+ * Arbor comes in several design styles that share one store (conversation, judge,
  * scripted assistant). Each design is its own UI under src/designs/ and loads lazily,
  * so only its own CSS is on the page. Switch with ?design=ascii|classic or in settings;
  * the conversation carries over, which makes side-by-side comparisons in user tests easy.
@@ -78,13 +79,8 @@ function Boot() {
   );
 }
 
-function storage() {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
-}
+/** In a study: this participant's own keys (`study/study.ts`). */
+const storage = () => studyStorage;
 
 function params() {
   try {
@@ -125,10 +121,9 @@ function earlyTheme(p: URLSearchParams) {
  */
 export default function App() {
   const p = useMemo(params, []);
-  const [account, setAccount] = useState<Account | null>(() => readAccount(storage()));
-  const [screen, setScreen] = useState<WelcomeMode | null>(() =>
-    startsLive(p) && (p.get('welcome') === '1' || !readAccount(storage())) ? 'start' : null,
-  );
+  // A study participant (?pid) is a guest without being asked: an account made here would not be theirs in the data.
+  const [account, setAccount] = useState<Account | null>(() => readAccount(storage()) ?? (study.participantId && startsLive(p) ? continueAsGuest(storage()) : null));
+  const [screen, setScreen] = useState<WelcomeMode | null>(() => (startsLive(p) && (p.get('welcome') === '1' || !readAccount(storage())) ? 'start' : null));
   const theme = earlyTheme(p);
 
   const done = (a: Account, switched: boolean) => {

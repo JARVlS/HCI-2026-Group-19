@@ -29,17 +29,17 @@ export function useConcepts(): Concept[] {
     {
       name: 'thought linter',
       target: '.a-composer',
-      principle: 'explainable feedforward',
-      body: 'arbor reads your prompt as you type, the way a spellchecker reads spelling. the words that hand the thinking away get a wavy underline (dashed: together, solid: yours), and the reason sits right below. you see why before you send.',
-      try: 'type a delegating prompt',
+      principle: 'explainable feedback',
+      body: 'a model reads each message you write and rates who did the thinking, in the light of the tutor’s last reply: an answer to its question is yours, however short. the glyph next to your message shows it.',
+      try: 'write a delegating prompt',
       run: () => ui.fill(delegate),
     },
     {
       name: 'modeline',
       target: '.a-modeline',
       principle: 'ambient awareness · calm technology',
-      body: 'like vim’s -- insert --, the bar at the bottom always says who is thinking right now, and which keys work in this moment. it sits in the periphery and never asks for attention. even the caret takes the colour of the mode.',
-      try: 'start typing, watch the bottom left',
+      body: 'like vim’s -- insert --, the bar at the bottom says what is going on right now, which keys work in this moment, and how much of the thinking in this chat was yours. it sits in the periphery and never asks for attention.',
+      try: 'look at the bottom',
       run: () => ui.fill('I think '),
     },
     {
@@ -91,7 +91,7 @@ export function useConcepts(): Concept[] {
       name: 'relabel in place',
       target: '.a-who-btn',
       principle: 'user control · error recovery',
-      body: 'click the glyph next to one of your messages: the evidence is underlined in your own words, with the confidence. not right? relabel it and the tree regrows.',
+      body: 'click the glyph next to one of your messages: what arbor read in it, with your own words underlined where it points at them. not right? relabel it and the tree regrows.',
       try: 'open the last label',
       run: () => {
         if (!lastUser) return;
@@ -226,7 +226,7 @@ export function Concepts() {
           ))}
         </ol>
         <p className="a-sheet-foot a-dim">
-          one store, many designs: the conversation, classifier and scripted assistant are shared. type <K>/design classic</K>{' '}
+          one store, many designs: the conversation, the judge and the scripted assistant are shared. type <K>/design classic</K>{' '}
           to compare.
         </p>
       </div>
@@ -252,7 +252,7 @@ export function Welcome({ titleId }: { titleId: string }) {
         </li>
       </ul>
       <p>
-        arbor reads each prompt as you type and grows every concept into a leaf on this chat’s tree. filled leaves are yours.
+        arbor reads each prompt you write and grows every concept into a leaf on this chat’s tree. filled leaves are yours.
         zoom out and all your chats form a forest.
       </p>
     </>

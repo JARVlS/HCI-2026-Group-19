@@ -159,6 +159,49 @@ describe('usage log: never logged', () => {
   });
 });
 
+describe("the study's two prototypes (M6): the same data, only B without live feedback", () => {
+  /** A provider with a fast model: every message gets a thinking score. */
+  const scoring = () => ({ ...biologyProvider(), score: async () => ({ p: 0.5, model: 'fast' }) });
+
+  for (const condition of ['live', 'nolive'] as const) {
+    it(`${condition}: every event names the prototype, and every sent message ends up with its thinking score in the log`, async () => {
+      const server = fakeServer();
+      const a = app('?provider=arbor', { provider: scoring(), study: { condition, participantId: 'P07', assigned: true } });
+      a.start();
+      await settle();
+      // One rated by the composer (prototype A only has that), one the turn scores itself.
+      const first = a.send(TEXT, condition === 'live' ? { thinking: { p: 1, model: 'fast' } } : undefined);
+      await settle();
+      const second = a.send('And why would they need a booster?');
+      await settle();
+      expect(server.events.length).toBeGreaterThan(6);
+      expect(new Set(server.events.map((e) => e.payload.prototype))).toEqual(new Set([condition]));
+      expect(server.events.map((e) => e.type)).toContain('session_start');
+
+      const chat = a.state().session.activeConversationId;
+      for (const id of [first, second]) {
+        const sent = server.events.find((e) => e.type === 'turn_sent' && e.payload.messageId === id)!;
+        const score = server.events.find((e) => e.type === 'score' && e.payload.userMessageId === id && e.payload.key === 'thinking');
+        if (sent.payload.thinking === null) expect(score).toMatchObject({ conversationId: chat, payload: { percent: 50, failed: false } });
+        else expect(sent).toMatchObject({ conversationId: chat, payload: { thinking: 100 } });
+      }
+    });
+  }
+
+  it('B never gives a draft scorer, whatever settings or commands change; A does', () => {
+    const b = app('?provider=arbor&nudge=active', { provider: scoring(), study: { condition: 'nolive', participantId: null, assigned: true } });
+    expect(b.liveFeedback).toBe(false);
+    expect(b.scoreDraft()).toBeNull();
+    b.dispatch({ type: 'settings', patch: { nudge: 'gentle', enabled: false } });
+    b.dispatch({ type: 'settings', patch: { nudge: 'active', enabled: true, design: 'classic' } });
+    b.dispatch({ type: 'settings', patch: { provider: 'scripted' } });
+    expect(b.scoreDraft()).toBeNull();
+    const a = app('?provider=arbor', { provider: scoring() });
+    expect(a.liveFeedback).toBe(true);
+    expect(a.scoreDraft()).toBeTypeOf('function');
+  });
+});
+
 describe('usage log, demo mode', () => {
   it('records nothing and sends nothing (?demo=1), whatever the design or the page does', async () => {
     const server = fakeServer();

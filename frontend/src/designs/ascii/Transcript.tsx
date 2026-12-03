@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { DEMO_MODEL } from '../../data/demoRatings';
+import type { Message } from '../../lib/domain';
 import { prefersReducedMotion } from '../../lib/hooks';
 import { MODE_META, mean, pct } from '../../lib/modes';
 import { guessScoreWords, messageScoreWords, scoreView, type ScoreView, type ScoreWord } from '../../lib/scores';
@@ -190,6 +192,8 @@ function UserMsg({ m }: { m: ChatMessage }) {
           >
             you <G mode={c.mode} />
           </button>
+        ) : state.settings.enabled && state.settings.showTags ? (
+          <Unrated pending={m.scores?.thinking === 'pending' || (m as Message).analysis === 'pending'} />
         ) : (
           <span>you</span>
         )}
@@ -202,9 +206,20 @@ function UserMsg({ m }: { m: ChatMessage }) {
   );
 }
 
+/** A message the judge has not rated (yet): said plainly, never shown as one of the three labels. */
+function Unrated({ pending }: { pending: boolean }) {
+  const what = pending ? 'rating…' : 'not rated';
+  return (
+    <span className="a-unrated" title={what}>
+      you <G />
+      <span className="a-sr">, {what}</span>
+    </span>
+  );
+}
+
 const MARK: Record<Mode, string> = { own: '─', together: '┄', ai: '~' };
 
-/** Text with the classifier's evidence underlined (solid = you, dashed = together, wavy = AI). */
+/** Text with the analysis's quotes underlined (solid = you, dashed = together, wavy = AI). */
 export function Marked({ text, evidence, hot }: { text: string; evidence: Evidence[]; hot: number | null }) {
   const spans = evidence
     .map((e, i) => ({ ...e, i }))
@@ -225,7 +240,7 @@ export function Marked({ text, evidence, hot }: { text: string; evidence: Eviden
   return <>{out}</>;
 }
 
-/** The evidence as diagnostics: the words, and why they made the classifier lean that way. */
+/** The analysis's evidence as diagnostics: the words it quotes, and its reasons. */
 export function Diagnostics({
   text,
   c,
@@ -280,6 +295,8 @@ function ScoreLine({ words, className = '' }: { words: ScoreWord[]; className?: 
 function Why({ m, c, onHot }: { m: ChatMessage; c: Classification; onHot: (i: number | null) => void }) {
   const { dispatch } = useStore();
   const scores = messageScoreWords(scoreView(m.scores), c.overridden);
+  const thinking = m.scores?.thinking;
+  const isDemo = typeof thinking === 'object' ? thinking.model === DEMO_MODEL : (m as Message).provider === 'scripted';
   return (
     <div className="a-why" role="region" aria-label="Why this label">
       <p className={`a-why-head m-${c.mode}`}>
@@ -291,9 +308,10 @@ function Why({ m, c, onHot }: { m: ChatMessage; c: Classification; onHot: (i: nu
         </p>
       )}
       {c.overridden ? <p className="a-dim">relabelled by you.</p> : <Diagnostics text={m.text} c={c} onHot={onHot} />}
+      {isDemo && <p className="a-dim">demo rating from a fixed list, not a model.</p>}
       <div className="a-why-fix">
         {/* A scored message's label comes from its score, so the analysis's confidence is not shown. */}
-        <span className="a-dim">{c.overridden ? 'label' : m.scores ? 'not right?' : `${pct(c.confidence)}% sure · not right?`}</span>
+        <span className="a-dim">{c.overridden ? 'label' : m.scores || c.confidence === undefined || isDemo ? 'not right?' : `${pct(c.confidence)}% sure · not right?`}</span>
         <Radios<Mode>
           label="Who did the thinking"
           value={c.mode}

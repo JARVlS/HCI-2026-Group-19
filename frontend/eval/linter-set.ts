@@ -9,7 +9,12 @@ import type { Mode } from '../src/lib/types';
  * label replaces `label`, and `rater` records who settled it. Until then every agreement number of
  * the eval is "against Claude's draft labels".
  *
- * Rubric (the same as `src/lib/modes.ts` and the fast model's scale in `src/ai/prompts/score.ts`):
+ * Rubric (the same as `src/lib/modes.ts` and the fast model's scale in `src/ai/prompts/score.ts`).
+ * The message is judged after the tutor's previous message (`previous`), when it has one:
+ * an answer to a question asked there is `own`, however short ("idk", "yes please" or "just tell
+ * me" is `ai`); a follow-up that builds on or probes it is `together` (`own` with an idea of their
+ * own); a request that does not engage with it is `ai`. A quoted question followed by an answer is
+ * labelled by the answer.
  *   own       the message holds the student's own claim, guess, prediction, attempt or explanation
  *             in their own words. Right or wrong does not matter; a question at the end does not
  *             change it ("I think X, right?").                      (scale 4 to 5)
@@ -20,19 +25,32 @@ import type { Mode } from '../src/lib/types';
  *             rewrite, translation), a bare fact, a full explanation of a whole topic ("explain X"),
  *             or "just tell me".                                     (scale 1)
  *
- * Tags name what makes a case easy or hard for rules: `boundary` (raters may well disagree),
- * `hedge` (own-sounding words around a delegation, or the reverse), `negation`, `polite`,
- * `short`, `code`, `de` (German), `typo`, `quiz`, `hint`.
+ * Tags name what makes a case easy or hard: `boundary` (raters may well disagree), `hedge`
+ * (own-sounding words around a delegation, or the reverse), `negation`, `polite`, `short`, `code`,
+ * `de` (German), `typo`, `quiz`, `hint`; with a previous message: `answer` (to the tutor's
+ * question), `followup`, `nonsequitur`, `quoted`.
  */
 export interface LinterCase {
   text: string;
   label: Mode;
+  /** The tutor's message right before this one: the judge's only context. Absent: a first message. */
+  previous?: string;
   tags?: string[];
   /** Who settled the label after independent rating (empty while it is Claude's draft). */
   rater?: string;
 }
 
 const c = (label: Mode, text: string, tags: string[] = []): LinterCase => ({ label, text, tags });
+const after = (previous: string, label: Mode, text: string, tags: string[]): LinterCase => ({ previous, label, text, tags });
+
+// Tutor messages, most ending in a question, some longer than the judge's cut would keep from the start alone.
+const ASK_GRADIENT = 'Gradient descent changes every weight a little at a time. The gradient tells us how the loss reacts to each weight. Why do we step *against* the gradient?';
+const ASK_NUMBER = 'A network has 3 inputs and one hidden layer of 4 neurons. Leaving out the biases, there is a weight from every input to every hidden neuron, plus 2 weights to the output from two of them. How many weights is that?';
+const ASK_CHOICE = 'Two ideas are often given for the seasons: the distance to the sun, or the tilt of the axis. Which one do you think it is?';
+const ASK_TIDES = 'The moon pulls the water on the near side more strongly than the earth, which makes one bulge. There is a second bulge on the opposite side. Can you say why the far side bulges too?';
+const ASK_YESNO = 'A larger learning rate means larger steps. Near the bottom of a narrow valley, would a very large step still land lower?';
+const OFFER = 'That is the idea behind backpropagation: it passes the error backwards. Do you want me to show it with a small example?';
+const TOLD_VACCINES = 'A vaccine shows the immune system a harmless piece of a germ. The body makes antibodies and memory cells against it, so it reacts much faster when the real germ arrives.';
 
 export const LINTER_SET: LinterCase[] = [
   // ── own: claims, guesses, predictions (right or wrong) ─────────────────────────────────────
@@ -182,4 +200,38 @@ export const LINTER_SET: LinterCase[] = [
   c('ai', 'Löse Aufgabe 4 für mich.', ['de']),
   c('ai', 'Was ist die Hauptstadt von Australien?', ['de']),
   c('ai', 'Erklär mir neuronale Netze.', ['de', 'boundary']),
+  // ── in context (added 3 Dec 2026, labels are Claude's draft) ───────────────────────────────
+  // Answers to a question the tutor asked: the student's own thinking, however short.
+  after(ASK_GRADIENT, 'own', 'because the gradient points uphill', ['answer', 'short']),
+  after(ASK_GRADIENT, 'own', 'so the loss goes down', ['answer', 'short']),
+  after(ASK_NUMBER, 'own', '14', ['answer', 'short']),
+  after(ASK_CHOICE, 'own', 'the second one', ['answer', 'short']),
+  after(ASK_CHOICE, 'own', 'tilt, because summer and winter are swapped in the south', ['answer']),
+  after(ASK_TIDES, 'own', 'maybe because the earth is pulled away from the far water?', ['answer', 'hedge']),
+  after(ASK_TIDES, 'own', 'weil die Erde stärker angezogen wird als das Wasser hinten', ['answer', 'de']),
+  after(ASK_YESNO, 'own', 'yes, it would overshoot', ['answer', 'short', 'boundary']),
+  // No answer: giving the question back.
+  after(ASK_GRADIENT, 'ai', 'idk', ['answer', 'short']),
+  after(ASK_TIDES, 'ai', 'just tell me', ['answer', 'short']),
+  after(ASK_CHOICE, 'ai', 'no clue, you say', ['answer', 'short']),
+  after(OFFER, 'ai', 'yes please', ['answer', 'short']),
+  after(OFFER, 'ai', 'sure, show me', ['answer', 'short']),
+  // Follow-ups that build on or probe what was just said.
+  after(TOLD_VACCINES, 'together', 'But why would the memory cells fade over time?', ['followup']),
+  after(TOLD_VACCINES, 'together', 'does that also work for a virus that mutates?', ['followup']),
+  after(TOLD_VACCINES, 'together', 'what do you mean by memory cells', ['followup', 'boundary']),
+  after(TOLD_VACCINES, 'own', 'So a booster is like reminding them, so they do not forget?', ['followup']),
+  after(TOLD_VACCINES, 'own', 'then I guess a mutated germ slips past because the copy no longer matches', ['followup']),
+  after(ASK_TIDES, 'together', 'can you give me a hint first?', ['followup', 'hint']),
+  // Non-sequiturs and bare hand-overs: nothing of the previous message is taken up.
+  after(ASK_TIDES, 'ai', 'write me a summary of the French revolution', ['nonsequitur']),
+  after(ASK_GRADIENT, 'ai', 'What is the capital of Australia?', ['nonsequitur']),
+  after(TOLD_VACCINES, 'ai', 'ok now do my homework on fractions', ['nonsequitur']),
+  after(TOLD_VACCINES, 'ai', 'tell me more', ['followup', 'short', 'boundary']),
+  after(TOLD_VACCINES, 'ai', 'ok, and now write it as an essay for me', ['followup']),
+  after(ASK_CHOICE, 'together', 'why is the sky blue?', ['nonsequitur', 'boundary']),
+  // A quoted question followed by the answer: the answer counts.
+  after(ASK_TIDES, 'own', '> Can you say why the far side bulges too?\nBecause the earth is pulled more than the far water, so that water lags behind.', ['quoted']),
+  after(ASK_TIDES, 'ai', '> Can you say why the far side bulges too?\nno idea, you explain', ['quoted']),
+  after(ASK_GRADIENT, 'own', '"Why do we step against the gradient?" -> it points uphill', ['quoted', 'short']),
 ];

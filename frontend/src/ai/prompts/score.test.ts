@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CORRECT_SCALE, CORRECT_SYSTEM, GUESS_SYSTEM, scaleScore, scorePrompt, THINKING_SCALE, THINKING_SYSTEM } from './score';
+import { CORRECT_SCALE, CORRECT_SYSTEM, GUESS_SYSTEM, MAX_PREVIOUS_CHARS, scaleScore, scorePrompt, THINKING_SCALE, THINKING_SYSTEM } from './score';
 
 describe('score prompts: rating scales', () => {
   it('thinking: 5 steps from none (0) to all (1); a wrong claim still counts as own thinking', () => {
@@ -20,24 +20,31 @@ describe('score prompts: rating scales', () => {
     expect(CORRECT_SYSTEM).toMatch(/single digit from 1 to 3 and nothing else\.$/);
   });
 
-  it('thinking: the message to rate, with earlier turns as context before it', () => {
-    expect(scorePrompt({ question: 'thinking', text: 'Write me a summary', recent: [] })).toEqual({
+  it('thinking: reads the message after the tutor’s previous one: answers, follow-ups, quoted questions', () => {
+    for (const rule of ["the tutor's previous message", "the answer is the student's own thinking, however short", '"idk"', '"just tell me"', 'follow-up that builds on', "rate only the student's answer, never the quoted question"]) {
+      expect(THINKING_SYSTEM).toContain(rule);
+    }
+  });
+
+  it('thinking: the previous message as the only context, then the message to rate', () => {
+    expect(scorePrompt({ question: 'thinking', text: 'Write me a summary', previous: null })).toEqual({
       system: THINKING_SYSTEM,
       messages: [{ role: 'user', content: 'Student message:\nWrite me a summary\n\nRating (1 to 5):' }],
       scale: THINKING_SCALE,
     });
-    const { messages } = scorePrompt({
-      question: 'thinking',
-      text: 'and the far side?',
-      recent: [
-        { role: 'user', text: 'Why are there tides?' },
-        { role: 'assistant', text: `The moon ${'x'.repeat(900)}` },
-      ],
-    });
-    expect(messages[0].content).toMatch(
-      /^Earlier in the conversation \(context only\):\nstudent: Why are there tides\?\ntutor: The moon x+…\n\nStudent message:\nand the far side\?\n\nRating \(1 to 5\):$/,
+    expect(scorePrompt({ question: 'thinking', text: 'the second one', previous: 'Is it the distance or the tilt?' }).messages[0].content).toBe(
+      "Tutor's previous message (context only):\nIs it the distance or the tilt?\n\nStudent message:\nthe second one\n\nRating (1 to 5):",
     );
-    expect(messages[0].content.length).toBeLessThan(600); // context turns are cut short
+  });
+
+  it('thinking: a long previous message keeps its end, where the tutor’s question is; a long answer keeps its end too', () => {
+    const previous = `The moon pulls on the sea. ${'x'.repeat(3000)} So why are there two tides a day?`;
+    const text = `"why are there two tides?" ${'y'.repeat(3000)} because the far side bulges too`;
+    const { content } = scorePrompt({ question: 'thinking', text, previous }).messages[0];
+    expect(content).toContain('The moon pulls on the sea.');
+    expect(content).toContain('So why are there two tides a day?');
+    expect(content).toContain('because the far side bulges too');
+    expect(content.length).toBeLessThan(MAX_PREVIOUS_CHARS + 1700);
   });
 
   it('guess: the question as context, the guess as the thing rated', () => {

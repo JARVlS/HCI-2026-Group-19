@@ -2,7 +2,7 @@ import { CONCEPTS, CONCEPT_BY_ID, type ConceptDef } from '../../data/scenario';
 import type { Mode } from '../../lib/types';
 
 /**
- * The scripted "assistant". Given the user's prompt and how Arbor classified it,
+ * The scripted "assistant". Given the user's prompt and who did the thinking in it (null: not rated),
  * pick a plausible reply and report which concepts the exchange touched.
  * Only `ScriptedProvider` uses it; the live path goes through an LLM provider (M3).
  */
@@ -22,7 +22,7 @@ export interface EngineResult {
 
 interface EngineInput {
   text: string;
-  mode: Mode;
+  mode: Mode | null;
   pendingQuiz: string | null;
   /** Concepts already in the live tree, with their current "you" score. */
   known: { id: string; score: number }[];

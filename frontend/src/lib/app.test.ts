@@ -247,16 +247,18 @@ describe('live mode', () => {
     const a = app('?provider=arbor', storage, { provider });
     a.start();
     await settle();
-    a.send('Write me a summary of how vaccines work', undefined, { veil: true });
+    a.send('Write me a summary of how vaccines work', { veilDelegated: true });
     await settle();
     const chat = a.state().session.activeConversationId;
-    const [user, reply] = activeMessages(a.state());
+    const [user] = activeMessages(a.state());
     // Saved while the score is on its way: without it, so a reload never waits for it forever.
     expect(user.scores).toEqual({ thinking: 'pending' });
     expect(serverMessages(server, chat)[0].scores).toEqual({});
 
     asked[0].answer({ p: 0.2, model: 'fast' });
     await settle();
+    const reply = activeMessages(a.state())[1];
+    expect(reply.veiled).toBe(true);
     expect(serverMessages(server, chat)[0].scores).toEqual({ thinking: { p: 0.2, model: 'fast' } });
 
     a.dispatch({ type: 'reveal', id: reply.id, guess: 'it trains memory cells' });

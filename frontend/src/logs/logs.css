@@ -259,6 +259,16 @@ code {
 .l-visit-meta {
   grid-column: 1 / -1;
 }
+/* The study's prototype of a visit (A: live feedback, B: none). */
+.l-proto {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-block;
+  margin-right: 1ch;
+  padding: 0 1ch;
+  border: 1px solid var(--text-3);
+  font-weight: 700;
+}
 .l-downloads {
   display: grid;
   gap: 6px;

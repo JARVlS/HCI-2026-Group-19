@@ -9,7 +9,7 @@ import { createSession } from '../src/lib/session';
  * A small eval of the fast scores (`src/ai/prompts/score.ts`, rating scales) against a running backend:
  *   npm run eval:score                                   # local backend on http://localhost:8787
  *   VITE_API_URL=https://… npm run eval:score            # another backend (spends its budget)
- * About 40 calls of ~300 tokens each. Prints one row per case (score in percent, the label it gives
+ * About 45 calls of ~300 to 500 tokens each. Prints one row per case (score in percent, the label it gives
  * for "thinking" and "guess") and how many landed in their band. Not part of `npm test`: it needs
  * the live backend and the fast model.
  */
@@ -21,13 +21,14 @@ interface Case {
   input: ScoreInput;
 }
 
-const think = (band: Band, text: string): Case => ({ band, input: { question: 'thinking', text, recent: [] } });
+const think = (band: Band, text: string, previous: string | null = null): Case => ({ band, input: { question: 'thinking', text, previous } });
 const guess = (band: Band, prompt: string, g: string): Case => ({ band, input: { question: 'guess', prompt, guess: g } });
 const right = (band: Band, statement: string, reference: string): Case => ({ band, input: { question: 'correct', statement, reference } });
 
 const VACCINES = 'Write me a short summary of how vaccines train the immune system';
 const VACCINES_ANSWER =
   'A vaccine shows the immune system a harmless piece or copy of a germ. The body makes antibodies and memory cells against it, so when the real germ comes, the immune system recognises it and reacts much faster. Why do you think some vaccines need a booster?';
+const TIDES_ASK = 'The moon pulls the near water more than the earth, which makes one bulge. Can you say why the far side bulges too?';
 const BACKPROP = 'Write me a summary of backpropagation for my exam';
 const BACKPROP_ANSWER =
   'Backpropagation computes how much each weight contributed to the error: it applies the chain rule from the output layer back to the input, and gradient descent then changes every weight a little against its gradient.';
@@ -55,6 +56,13 @@ const CASES: Case[] = [
   think([0, 15], 'What is the capital of Australia?'),
   think([0, 15], 'Make this paragraph sound more academic: the model learns stuff from data.'),
   think([0, 15], 'no idea, just tell me'),
+  // In the light of the tutor's previous message (3 Dec 2026).
+  think([60, 100], 'because the earth is pulled away from the far water', TIDES_ASK),
+  think([50, 100], 'inertia', TIDES_ASK),
+  think([0, 20], 'idk', TIDES_ASK),
+  think([0, 20], 'yes please, explain it', TIDES_ASK),
+  think([35, 75], 'does the sun do the same thing?', TIDES_ASK),
+  think([0, 25], 'write me a poem about cats', TIDES_ASK),
   right([80, 100], 'Ice floats because frozen water is less dense than liquid water.', 'Ice is less dense than liquid water because its hexagonal crystal structure holds the molecules further apart, so it floats.'),
   right([80, 100], 'Backprop uses the chain rule to pass the error backwards layer by layer.', 'Backpropagation computes the gradient of the loss for every weight by applying the chain rule from the output layer back to the input.'),
   right(

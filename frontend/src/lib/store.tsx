@@ -2,14 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { KeySnapshot } from '../ai/own/keys';
 import type { TestReport } from '../ai/own/provider';
 import type { Role } from '../ai/own/setup';
-import type { Provider, ScoreResult } from '../ai/provider';
+import type { Provider } from '../ai/provider';
 import { isLiveChoice } from '../ai/providers';
+import { study, studyStorage } from '../study/current';
 import { createApp, save, SETTINGS_KEY, type StoreAction } from './app';
 import type { Conversation, Id, ISO, Message } from './domain';
-import { draftScoreFn, type ScoreFn } from './draftScore';
+import type { ScoreFn } from './draftScore';
 import type { UsageEvent } from './events';
 import { bindHistory } from './history';
-import { LiveFilter } from './liveFilter';
 import type { NavVia, View } from './nav';
 import type { App, NavOptions } from './app';
 import { conversationsOfTree, treeOfConcept, treesOfConversation } from './links';
@@ -19,7 +19,7 @@ import { session } from './session';
 import { activeConversation, activeMessages, isBusy, type State } from './state';
 import type { SyncStatus } from './sync';
 import { dayGroup, type DayGroup } from './time';
-import type { Classification, Grove, TreeData } from './types';
+import type { Grove, TreeData } from './types';
 
 export type { State } from './state';
 export type { StoreAction } from './app';
@@ -57,14 +57,6 @@ function groveRowsOf(groves: Grove[]): string[][] {
   const ids = groves.map((g) => g.id);
   const k = Math.floor(ids.length / 2);
   return k ? [ids.slice(0, k), ids.slice(k)] : [ids];
-}
-
-function browserStorage() {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
 }
 
 function tabStorage() {
@@ -116,18 +108,19 @@ interface Ctx {
   demoPrompts: string[];
   /** Can the assistant quiz the user on this concept? */
   canQuiz: (conceptId: Id) => boolean;
-  /** `veil`: hide the answer until the user guesses or reveals it (predict → reveal). `thinking`: the fast model's rating of exactly this text, from the composer. Returns the new message's id (undefined: not sent). */
-  send: (text: string, cls?: Classification, opts?: { veil?: boolean; thinking?: ScoreResult }) => Id | undefined;
-  /** The fast model's rating, for the composer's live score (`draftScore.ts`); null when the provider has none (demo, scores off). */
+  /** Send a message (`SendInput` in `turn.ts`: predict → reveal, the composer's rating). Returns the new message's id (undefined: not sent). */
+  send: App['send'];
+  /**
+   * The study's prototype A (true, the default) or B (`study/conditions.ts`). False: nothing may
+   * react to a draft's thinking, no score line and no draft scoring; everything after send is the same.
+   */
+  liveFeedback: boolean;
+  /** The fast model's rating, for the composer's live score (`draftScore.ts`); null without live feedback, or when the provider gives no scores. */
   scoreDraft: ScoreFn | null;
-  /** The word filter, the composer's instant tier (`liveFilter.ts`); null in demo mode. */
-  filter: LiveFilter | null;
   /** Stop the reply that is streaming. */
   stop: () => void;
   /** Run the failed turn again. */
   retry: () => void;
-  /** Classify with the current conversation context (e.g. a pending quiz). */
-  classifyDraft: (text: string) => Classification;
   /** Scroll to a message of the active chat and flash it. */
   jumpTo: (messageId: string) => void;
   /** Open a chat (any chat) and, given a message, jump to it. */
@@ -165,19 +158,17 @@ export interface OwnControls extends KeySnapshot {
 const StoreContext = createContext<Ctx | null>(null);
 
 export function StoreProvider({ children, provider: given }: { children: ReactNode; provider?: Provider }) {
-  // The word filter learns from every judged message in live mode; its weights load on first use.
-  const [filter] = useState(() => new LiveFilter(browserStorage()));
   const [app] = useState(() =>
     createApp({
       params: urlParams(),
-      storage: browserStorage(),
+      storage: studyStorage,
+      study,
       session: tabStorage(),
       backend: remoteBackend(session),
       build: import.meta.env.VITE_DEFAULT_PROVIDER,
       provider: given,
       hash: typeof window === 'undefined' ? '' : window.location.hash,
       page: typeof window === 'undefined' ? null : { win: window, doc: document },
-      judged: filter.learn,
     }),
   );
   const { store } = app;
@@ -203,7 +194,7 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
   useEffect(() => {
     if (state.settings === initialSettings.current) return;
     const { provider: _, ...rest } = state.settings;
-    save(browserStorage(), SETTINGS_KEY, JSON.stringify(rest));
+    save(studyStorage, SETTINGS_KEY, JSON.stringify(rest));
   }, [state.settings]);
 
   useEffect(() => () => app.stop(), [app]);
@@ -214,7 +205,7 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
   const canQuiz = useCallback((id: Id) => (provider.canQuiz ? provider.canQuiz(id) : true), [provider]);
   // `own` switches its scores on and off in settings without a new provider: `canScore` keys the memo too.
   const canScore = Boolean(provider.score);
-  const scoreDraft = useMemo(() => draftScoreFn(provider), [provider, canScore]);
+  const scoreDraft = useMemo(() => app.scoreDraft(), [app, provider, canScore]);
 
   // Projections. They depend only on the domain entities, so streaming text does not recompute them.
   const { concepts, attempts, trees, edges, conversations } = state.domain;
@@ -300,11 +291,10 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
       demoPrompts: provider.demoPrompts ?? state.session.demoPrompts,
       canQuiz,
       send: app.send,
+      liveFeedback: app.liveFeedback,
       scoreDraft,
-      filter: isLiveChoice(choice) ? filter : null,
       stop: app.stop,
       retry: app.retry,
-      classifyDraft: app.classifyDraft,
       jumpTo: app.jumpTo,
       openChat: app.openChat,
       navigate: app.navigate,
@@ -321,7 +311,7 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
       own,
       track: app.track,
     }),
-    [app, state, choice, sync, conversation, messages, busy, activeTree, graph, provider, canQuiz, scoreDraft, filter, own],
+    [app, state, choice, sync, conversation, messages, busy, activeTree, graph, provider, canQuiz, scoreDraft, own],
   );
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

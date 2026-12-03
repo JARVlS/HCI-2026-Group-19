@@ -86,6 +86,11 @@ id, the user's condition and the server time.
 
 ## Not logged yet (24 Nov 2026)
 
+*3 Dec 2026:* the first row is done (`?pid&cond`, sent with the session), and every event now also
+carries `prototype` (`live` / `nolive`) in its payload: split A and B by that, not only by
+`users.condition` (the backend keeps the first condition it saw for a participant id).
+`filter_rated` and the word hover are gone with the word rules.
+
 | What | Why it matters | Where |
 |---|---|---|
 | **Participant id and condition.** The app creates its session without them, so `users.condition` is empty for everyone | The export cannot be split into A and B | M6 `StudyConfig`: read `?pid&cond` and send them with `POST /api/session` (the backend already accepts both) |

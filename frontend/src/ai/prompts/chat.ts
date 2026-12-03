@@ -1,10 +1,10 @@
-import { looksLikeQuizAnswer } from '../../lib/classify';
+import { looksLikeQuizAnswer } from '../../lib/quiz';
 import type { Mode } from '../../lib/types';
 import type { ChatRequest } from '../provider';
 
 /**
  * The tutor's system prompt for one turn (IMPLEMENTATION_PLAN.md M3). It replaces the scripted
- * engine's reply variants: the linter's label for the prompt (who is thinking) picks how the tutor
+ * engine's reply variants: the judge's label for the prompt (who is thinking) picks how the tutor
  * answers, the nudge level how much it coaches, study mode how much it checks. A pure function, so
  * every variant is a test.
  */
@@ -21,6 +21,9 @@ export const BY_MODE: Record<Mode, string> = {
   together: 'The student is exploring. Explain in plain words, step by step, then hand one short question back so they take the next step themselves.',
   ai: 'The student asks you to do it. Give the complete answer, clearly and concisely. Do not hold it back.',
 };
+
+/** No judgement of the message yet (the score did not come in time, or the provider gives none). */
+export const UNRATED = 'Explain clearly and concisely. If the student brings their own idea or answer, react to it first.';
 
 export const HINT = 'The student asked for a hint. Give one hint that points the way. Do not give the answer or the full solution.';
 
@@ -54,7 +57,7 @@ export function chatSystem(req: ChatRequest): string {
       ? [QUIZ_ANSWER]
       : nudge === 'off'
         ? [PLAIN]
-        : [isHint(text) ? HINT : BY_MODE[mode], OWN_TAKE, ...(nudge === 'active' && !isHint(text) ? [ACTIVE] : [])];
+        : [isHint(text) ? HINT : mode ? BY_MODE[mode] : UNRATED, OWN_TAKE, ...(nudge === 'active' && !isHint(text) ? [ACTIVE] : [])];
   return [ROLE, ...how, ...(studyMode ? [STUDY] : []), QUIZ_ON_REQUEST, LENGTH, FORMAT].join('\n');
 }
 

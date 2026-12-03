@@ -30,7 +30,6 @@ const chatReq: ChatRequest = {
 const analyzeInput: AnalyzeInput = {
   conversationId: 'c',
   text: 'Why is the sky blue?',
-  linter: { mode: 'together', confidence: 0.6, reasons: [] },
   recent: [],
   context: chatReq.context,
   graph: [],
@@ -57,7 +56,7 @@ describe('own provider: routing by role', () => {
     expect(p.kind).toBe('openai-compatible');
     expect(await p.chat(chatReq, () => {}, signal())).toEqual({ text: 'Rayleigh', model: 'test-model', pendingQuiz: null });
     expect((await p.json('analyze', analyzeInput, signal())).subject).toEqual({ newLabel: 'Physics' });
-    expect((await p.score!({ question: 'thinking', text: 'Why?', recent: [] }, signal())).p).toBe(0.25);
+    expect((await p.score!({ question: 'thinking', text: 'Why?', previous: null }, signal())).p).toBe(0.25);
     expect(own).toHaveLength(3);
     expect(own.every((c) => c.headers.get('authorization') === 'Bearer k-chat')).toBe(true);
     expect(api).toHaveLength(0);
@@ -87,7 +86,7 @@ describe('own provider: routing by role', () => {
 
   it('scores the same as an Anthropic chat fail loudly: Claude gives no token probabilities', async () => {
     const { ant } = world({});
-    const e = await provider({ chat: claude, analysis: 'same', scores: 'same' }, { chat: 'k' }).score!({ question: 'thinking', text: 'x', recent: [] }, signal()).catch((x) => x);
+    const e = await provider({ chat: claude, analysis: 'same', scores: 'same' }, { chat: 'k' }).score!({ question: 'thinking', text: 'x', previous: null }, signal()).catch((x) => x);
     expect(e).toBeInstanceOf(ProviderError);
     expect([e.code, e.message.includes('no token probabilities')]).toEqual(['no_scores', true]);
     expect(ant).toHaveLength(0);
@@ -107,7 +106,7 @@ describe('own provider: routing by role', () => {
     const p = provider({ chat: mine, analysis: connectionOf('arbor'), scores: connectionOf('arbor') });
     await p.chat(chatReq, () => {}, signal());
     await p.json('analyze', analyzeInput, signal());
-    expect((await p.score!({ question: 'thinking', text: 'I think', recent: [] }, signal())).p).toBe(0.75);
+    expect((await p.score!({ question: 'thinking', text: 'I think', previous: null }, signal())).p).toBe(0.75);
     expect(own.map((c) => c.path)).toEqual(['/chat/completions']);
     expect(api.map((c) => c.path)).toEqual(['/api/ai/complete', '/api/ai/score']);
   });

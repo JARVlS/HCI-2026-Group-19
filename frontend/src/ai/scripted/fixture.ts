@@ -1,9 +1,10 @@
+import { demoRating } from '../../data/demoRatings';
 import { GROVES, PAST_TREES } from '../../data/forest';
 import { BRANCHES, CONCEPTS, CONCEPT_BY_ID, DEMO_PROMPTS, LIVE_TREE, SEED } from '../../data/scenario';
-import { classify } from '../../lib/classify';
 import type { Concept, ConceptAttempt, ConceptEdge, Conversation, Id, ISO, KnowledgeTree, Message, Mode } from '../../lib/domain';
 import { slugify } from '../../lib/graph';
-import { MODE_SCORE, scoreToMode } from '../../lib/modes';
+import { resolveEvidence } from '../../lib/evidence';
+import { MODE_SCORE, scoreToMode, thinkingMode } from '../../lib/modes';
 import { daysAgo } from '../../lib/time';
 
 /**
@@ -105,14 +106,18 @@ export function demoFixture({ now = Date.now(), empty = false }: FixtureOptions 
     SEED.forEach((s, i) => {
       const at = new Date(now - (SEED.length - i) * 60_000).toISOString();
       const uid = `seed-${i}-u`;
-      const classification = classify(s.user);
+      // Demo data: every seed prompt is on the fixture's list (a test checks it).
+      const rating = demoRating(s.user)!;
+      const mode = thinkingMode(rating.p);
+      const evidence = rating.quote ? resolveEvidence(s.user, [{ quote: rating.quote, mode, reason: rating.reason }]) : [];
+      const classification = { mode, reasons: [rating.reason], evidence };
       const first = CONCEPT_BY_ID[s.concepts[0]];
       const base = { conversationId: LIVE_CONVERSATION_ID, createdAt: at, conceptIds: s.concepts, provider: 'scripted' as const };
       messages.push(
         { ...base, id: uid, role: 'user', text: s.user, classification, analysis: 'done' },
         { ...base, id: `seed-${i}-a`, role: 'assistant', text: first[s.variant], reflectOn: s.variant === 'full' ? first.id : undefined },
       );
-      for (const c of s.concepts) attempts.push(attempt(LIVE_CONVERSATION_ID, uid, c, classification.mode, at));
+      for (const c of s.concepts) attempts.push(attempt(LIVE_CONVERSATION_ID, uid, c, mode, at));
     });
   }
 

@@ -1,5 +1,10 @@
 # Thinking filter (research)
 
+> **Not part of the app since 3 Dec 2026** (ADR-6 and ADR-15, amended): the word rules and this
+> filter were removed, and the model is the only judge. The study stays for the report. Parts that
+> import the app's code (`bridge.ts`: `classify()`, `draftShare()`) no longer run against `main`;
+> use a commit before that date to rerun them.
+
 A small naive Bayes word filter that estimates, live while a student types, how much of the thinking
 in the draft is the student's own, on the app's 5-step *thought along* scale. It runs in the browser
 after every typed word, with no network call, and it learns from the slower judge that rates every

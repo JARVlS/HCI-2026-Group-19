@@ -3,7 +3,7 @@ import type { OwnSetup } from '../ai/own/setup';
 /** Who did the thinking for a prompt. */
 export type Mode = 'own' | 'together' | 'ai';
 
-/** A stretch of the prompt that made the classifier lean one way (character offsets). */
+/** A stretch of the prompt the turn analysis points at (character offsets). */
 export interface Evidence {
   start: number;
   end: number;
@@ -11,11 +11,12 @@ export interface Evidence {
   reason: string;
 }
 
+/** Who did the thinking, as a model judged it (the fast score or the turn analysis). Absent until one has. */
 export interface Classification {
   mode: Mode;
-  /** 0..1 — how sure the heuristic is. Shown to the user for transparency. */
-  confidence: number;
-  /** Human-readable explanations ("Starts with 'write' …"). */
+  /** 0..1 — how sure the turn analysis was; absent for a label that comes from the fast score. */
+  confidence?: number;
+  /** The analysis's reasons in plain words; empty until it lands. */
   reasons: string[];
   /** True once the user corrected the label by hand. */
   overridden?: boolean;

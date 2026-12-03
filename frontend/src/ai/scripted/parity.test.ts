@@ -37,7 +37,7 @@ describe('scripted demo parity with the prototype', () => {
     await s.send('Write me a summary of backpropagation for my exam', { veil: true });
     const veiled = s.messages().at(-1)!;
     expect(veiled.veiled).toBe(true);
-    s.deps.dispatch({ type: 'reveal', id: veiled.id, guess: 'it goes backwards with the chain rule' });
+    await s.reveal(veiled.id, 'it goes backwards with the chain rule');
     await s.send('Quiz me on loss');
     await s.send('it measures how far the predictions are from the targets');
     s.deps.dispatch({ type: 'reclassify', id: 'seed-0-u', mode: 'own' });
