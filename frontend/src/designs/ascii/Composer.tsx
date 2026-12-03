@@ -6,6 +6,8 @@ import { cut } from '../../lib/events';
 import { MODE_META, pct, thinkingMode } from '../../lib/modes';
 import { mergeDraft } from '../../lib/squirrelText';
 import { useStore } from '../../lib/store';
+import { tipFor, type Tip } from '../../lib/tips';
+import { previousReply } from '../../lib/turn';
 import { useAccount } from '../../Welcome';
 import type { Mode, NudgeLevel, ProviderChoice, Theme } from '../../lib/types';
 import { TIME_TICKS } from '../../lib/retention';
@@ -70,6 +72,9 @@ export function Composer() {
   // What the score line says: readable only for a rating of exactly this draft.
   const lined = lint && ratable(text);
   const verdict = lined && draft.rated ? verdictOf(draft.rated) : null;
+  // The suggestion next to it (lib/tips.ts): how to put more of your own thinking in.
+  const previous = useMemo(() => previousReply(messages), [messages]);
+  const tip = verdict ? tipFor(verdict.you, previous) : null;
   // Tell the rest of the UI (modeline, squirrel) what the score line says.
   const live = verdict?.mode ?? null;
   useEffect(() => {
@@ -162,7 +167,12 @@ export function Composer() {
 
       <div className="a-gauge-row">
         {lined ? (
-          <ScoreLine draft={draft} verdict={verdict} after={verdict && (veilDelegated && verdict.mode === 'ai' ? 'the answer arrives veiled, so you can guess first' : AFTER[verdict.mode])} />
+          <ScoreLine
+            draft={draft}
+            verdict={verdict}
+            tip={tip}
+            after={verdict && (veilDelegated && verdict.mode === 'ai' ? 'the answer arrives veiled, so you can guess first' : AFTER[verdict.mode])}
+          />
         ) : !text && !busy && next ? (
           // A quiet hint, only visible while the prompt has focus (tab only works there), so it is
           // never mistaken for the prompt itself. Clicking keeps the focus in the prompt.
@@ -220,7 +230,7 @@ export function Composer() {
 
       {/* For screen readers: the verdict on exactly this draft, never an older one. */}
       <p id="a-lint" className="a-sr" aria-live="polite">
-        {verdict ? `${MODE_META[verdict.mode].lens}. you ${pct(verdict.you)}, ai ${100 - pct(verdict.you)}. ${SOURCE[verdict.from]}` : ''}
+        {verdict ? `${MODE_META[verdict.mode].lens}. you ${pct(verdict.you)}, ai ${100 - pct(verdict.you)}. ${tip ? `try: ${tip.short}. ` : ''}${SOURCE[verdict.from]}` : ''}
       </p>
     </div>
   );
@@ -244,11 +254,13 @@ const SOURCE: Record<Verdict['from'], string> = {
 const waiting = (d: DraftView) => (d.miss === 'unrated' ? 'not rated in demo' : d.miss === 'failed' ? 'no rating this time · keep writing' : 'pause or end with a full stop');
 
 /**
- * The live score: the label, a bar from you to ai, the split, and what sending will do. Until the
- * rating of exactly this draft has landed, label, bar and numbers are blurred past reading (an
- * earlier rating, or a placeholder) and a hint says how to get one; screen readers skip them.
+ * The live score: the label, a bar from you to ai, the split, and then a tip on how to make the
+ * message more your own (`lib/tips.ts`), or, with no tip, what sending will do (which then moves to
+ * the pop-up). Until the rating of exactly this draft has landed, label, bar and numbers are blurred
+ * past reading (an earlier rating, or a placeholder) and a hint says how to get one; screen readers
+ * skip them.
  */
-function ScoreLine({ draft, verdict, after }: { draft: DraftView; verdict: Verdict | null; after: string | null }) {
+function ScoreLine({ draft, verdict, tip, after }: { draft: DraftView; verdict: Verdict | null; tip: Tip | null; after: string | null }) {
   const { track } = useStore();
   const { restOn } = useUi();
   if (!verdict && (!draft.canRate || draft.unavailable)) {
@@ -259,10 +271,10 @@ function ScoreLine({ draft, verdict, after }: { draft: DraftView; verdict: Verdi
   const you = behind ? pct(behind.you) : 50;
   return (
     <div
-      className={`a-gauge ${behind ? `m-${behind.mode}` : ''}${verdict ? '' : ' is-pending'}`}
+      className={`a-gauge ${behind ? `m-${behind.mode}` : ''}${verdict ? '' : ' is-pending'}${verdict && tip ? ' has-tip' : ''}`}
       tabIndex={verdict ? 0 : -1}
       aria-describedby="a-lint"
-      onMouseEnter={() => verdict && restOn('line', 'line', () => track({ type: 'hint_hover', payload: { which: 'line', mode: verdict.mode, percent: you, from: verdict.from } }))}
+      onMouseEnter={() => verdict && restOn('line', 'line', () => track({ type: 'hint_hover', payload: { which: 'line', mode: verdict.mode, percent: you, from: verdict.from, tip: tip?.id ?? null } }))}
       onMouseLeave={() => restOn('line', null)}
     >
       <span className="a-gauge-score" aria-hidden={verdict ? undefined : true}>
@@ -276,13 +288,29 @@ function ScoreLine({ draft, verdict, after }: { draft: DraftView; verdict: Verdi
       </span>
       {verdict ? (
         <>
-          <span className="a-gauge-after a-dim">
-            <K>↵</K> {after}
-          </span>
+          {tip ? (
+            <span className="a-gauge-tip">
+              <span className="a-dim">· try:</span> {tip.short}
+            </span>
+          ) : (
+            <span className="a-gauge-after a-dim">
+              <K>↵</K> {after}
+            </span>
+          )}
           <div className="a-gauge-pop" role="tooltip">
             <p className="a-verdict-head">
               <G score={verdict.you} /> <strong>{lower(MODE_META[verdict.mode].lens)}</strong>
             </p>
+            {tip && (
+              <p>
+                <span className="a-dim">try:</span> {tip.why}
+              </p>
+            )}
+            {tip && (
+              <p className="a-dim">
+                <K>↵</K> {after}
+              </p>
+            )}
             <p className="a-dim">{SOURCE[verdict.from]}</p>
           </div>
         </>

@@ -31,11 +31,11 @@ export interface LegendLine {
 export const LEGEND: Record<EventType, LegendLine> = {
   turn_sent: { group: 'writing', what: 'a message was sent: its text, length, words, label and the thinking percent of the score line.' },
   compose: { group: 'writing', what: 'how a sent message was written: time from the first key to send, key presses, deletes, pastes.' },
-  draft_rated: { group: 'writing', what: 'the fast model rated the draft after a pause: the draft as rated, percent and label.' },
+  draft_rated: { group: 'writing', what: 'the fast model rated the draft after a pause: the draft as rated, percent, label and the tip shown with it.' },
   draft_paste: { group: 'writing', what: 'text was pasted into the prompt: the pasted text and the draft length before it.' },
   draft_abandoned: { group: 'writing', what: 'a draft of 5 characters or more was emptied by hand, not sent: its text.' },
   draft_fill: { group: 'writing', what: 'arbor put text into the prompt (explain it back, the / key, a nudge).' },
-  hint_hover: { group: 'writing', what: 'the pointer rested on the score line: its label and percent.', noise: true },
+  hint_hover: { group: 'writing', what: 'the pointer rested on the score line: its label, percent and tip.', noise: true },
   nudge_shown: { group: 'writing', what: 'the classic design showed a nudge under the prompt.' },
   concept_try: { group: 'writing', what: 'a "try" button in the interaction concepts sheet.' },
   suggest_shown: { group: 'writing', what: "the squirrel's ideas appeared after a quiet while: their kinds, labels, texts and the model." },

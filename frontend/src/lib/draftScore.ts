@@ -3,6 +3,7 @@ import { ProviderError, type Provider, type ScoreResult } from '../ai/provider';
 import type { Message } from './domain';
 import { cut, type UsageEvent } from './events';
 import { pct, thinkingMode } from './modes';
+import { tipFor } from './tips';
 import { previousReply } from './turn';
 
 /*
@@ -71,7 +72,7 @@ export class DraftScorer {
   /** `onRated`: the model's rating of a draft landed (the usage log's `draft_rated`). */
   constructor(
     private readonly score: ScoreFn,
-    private readonly onRated?: (text: string, score: ScoreResult) => void,
+    private readonly onRated?: (text: string, score: ScoreResult, previous: string | null) => void,
   ) {}
 
   readonly snapshot = () => this.state;
@@ -134,7 +135,7 @@ export class DraftScorer {
         settle(() => {
           this.failures = 0;
           this.set({ rating: { text, previous, score }, miss: null });
-          this.onRated?.(text, score);
+          this.onRated?.(text, score, previous);
         }),
       (e) =>
         settle(() => {
@@ -181,10 +182,10 @@ export function draftView(s: DraftScoreState | null, draft: string, previous: st
   };
 }
 
-/** The usage log's record of a rating: the draft as it was rated (cut to MAX_TEXT), its length and the numbers. */
-export const draftRated = (text: string, s: ScoreResult): UsageEvent => ({
+/** The usage log's record of a rating: the draft as it was rated (cut to MAX_TEXT), its length, the numbers and the tip the score line shows (`lib/tips.ts`). */
+export const draftRated = (text: string, s: ScoreResult, previous: string | null = null): UsageEvent => ({
   type: 'draft_rated',
-  payload: { text: cut(text), percent: pct(s.p), mode: thinkingMode(s.p), model: s.model ?? null, chars: text.length },
+  payload: { text: cut(text), percent: pct(s.p), mode: thinkingMode(s.p), model: s.model ?? null, chars: text.length, tip: tipFor(s.p, previous)?.id ?? null },
 });
 
 const noSubscribe = () => () => {};
@@ -196,7 +197,7 @@ const noState = () => null;
  * rating that lands. `take(text)`: the call for exactly this text still on its way, for `send`.
  */
 export function useDraftScore(score: ScoreFn | null, draft: string, messages: Message[], track?: (e: UsageEvent) => void) {
-  const scorer = useMemo(() => (score ? new DraftScorer(score, track && ((text, s) => track(draftRated(text, s)))) : null), [score, track]);
+  const scorer = useMemo(() => (score ? new DraftScorer(score, track && ((text, s, previous) => track(draftRated(text, s, previous)))) : null), [score, track]);
   const state = useSyncExternalStore(scorer?.subscribe ?? noSubscribe, scorer?.snapshot ?? noState);
   const previous = useMemo(() => previousReply(messages), [messages]);
   useEffect(() => scorer?.update(draft, previous), [scorer, draft, previous]);

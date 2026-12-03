@@ -116,7 +116,7 @@ const DESCRIBE: { [T in EventType]: (p: PayloadOf<T>) => Summary } = {
   quiz_shown: (p) => s(join(p.source && `by ${word(p.source)}`, quote(p.label), isNum(p.round) && p.round > 1 ? `round ${p.round}` : null, p.model), ['question', p.question]),
   quiz_answered: (p) => s(join(p.rating, p.source && `by ${word(p.source)}`, secs(p.ms, 'after '), secs(p.revealMs, 'answer shown after '), isNum(p.stability) ? `now ${p.stability} days` : null)),
   quiz_dismissed: (p) => s(join(p.how, p.stage && `at ${word(p.stage)}`, p.source && `by ${word(p.source)}`, secs(p.ms, 'after '))),
-  draft_rated: (p) => s(join(pct(p.percent), p.mode, p.model, count(p.chars, 'char')), ['draft', p.text]),
+  draft_rated: (p) => s(join(pct(p.percent), p.mode, p.model, count(p.chars, 'char'), p.tip && `tip ${word(p.tip)}`), ['draft', p.text]),
   draft_paste: (p) => s(join(count(p.chars, 'char'), isNum(p.draftChars) ? `into a draft of ${p.draftChars}` : null), ['pasted', p.text]),
   compose: (p) =>
     s(join(secs(p.ms, 'written in '), count(p.keys, 'key'), count(p.deletes, 'delete'), count(p.pastes, 'paste'), isNum(p.pastedChars) && p.pastedChars > 0 ? `${p.pastedChars} chars pasted` : null)),
@@ -124,7 +124,7 @@ const DESCRIBE: { [T in EventType]: (p: PayloadOf<T>) => Summary } = {
   // Logged before 3 Dec 2026: also the pop-up of an underlined word (`which: 'word'`).
   hint_hover: (p) => {
     const old = p as { word?: unknown; reason?: unknown };
-    return p.which === 'line' ? s(join('score line', p.mode, pct(p.percent), p.from)) : s(join(quote(old.word), p.mode, old.reason));
+    return p.which === 'line' ? s(join('score line', p.mode, pct(p.percent), p.from, p.tip && `tip ${word(p.tip)}`)) : s(join(quote(old.word), p.mode, old.reason));
   },
   message_rest: (p) => s(join(p.role, p.messageId)),
   transcript_copy: (p) => s(join(p.role && `from ${word(p.role)}`, count(p.chars, 'char')), ['copied', p.text]),

@@ -674,6 +674,16 @@ the way of it. Rules, for every design:
 The line stays, of fixed height; it is blurred, and silent for screen readers, until the model has
 rated exactly the current text.
 
+*3 Dec 2026, later:* the line also suggests (idea ic5aa85). Below the top step of the judge's scale,
+the slot of "what sending will do" shows `· try: <tip>`, one fixed tip per scale step
+(`lib/tips.ts`): *say what you already know* (1, a hand-over), *add your guess* (2), *spell out your
+idea* (3), *add why you think so* (4); at 1–2 after a tutor message that ends in a question,
+*answer the tutor's question, a guess is fine*. The pop-up explains the tip and keeps "what sending
+will do". Fixed texts, not a second model call: free, instant, the same for every participant, and
+logged as an id (`tip` on `draft_rated` and `hint_hover`). The judge, its prompt and its labels are
+unchanged (no new `eval:linter` run needed). Prototype B shows no line, so no tips either: the tips
+are part of A's treatment. On a phone the tip replaces label, bar and numbers (the glyph stays).
+
 ### ADR-15 Judging while typing: measure first, then a cascade (17 Nov 2026, **PROPOSED**)
 ADR-6 keeps the linter (tier 1) on word rules: instant and free. After send, the fast model's
 scale sets the label (ADR-6, 17 Nov note) and Claude picks concepts and reasons. While typing, the

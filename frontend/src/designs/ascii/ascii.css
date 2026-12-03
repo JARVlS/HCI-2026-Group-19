@@ -672,10 +672,15 @@ body {
   background: var(--you);
   transition: width 0.3s var(--ease);
 }
-.a-gauge-after {
+.a-gauge-after,
+.a-gauge-tip {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The suggestion (lib/tips.ts): in the slot of "what sending will do", same row, never wraps. */
+.a-gauge-tip {
+  color: var(--text);
 }
 /* Who rated, on hover or focus of the score line; floats above, never pushes. */
 .a-gauge-pop {
@@ -1928,9 +1933,13 @@ body {
     padding-right: 16px;
   }
 }
-/* A phone has no room beside the score: the hint lies over the blurred one, and "what sending will do" is left out. */
+/* A phone has no room beside the score: the hint lies over the blurred one, "what sending will do" is left out, and a tip takes the place of label, bar and numbers. */
 @media (max-width: 600px) {
   .a-gauge-after {
+    display: none;
+  }
+  /* The tip stays; label, bar and numbers give way to it (the glyph, the prompt's border and the modeline still say the label). */
+  .a-gauge.has-tip .a-gauge-score > :not(.a-g) {
     display: none;
   }
   .a-gauge-hint {

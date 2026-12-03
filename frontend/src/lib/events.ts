@@ -11,6 +11,7 @@ import { looksLikeQuizAnswer } from './quiz';
 import type { Rating } from './retention';
 import type { QuizClose, QuizSource, QuizStage } from './squirrel';
 import type { SquirrelOrigin } from './squirrelText';
+import type { TipId } from './tips';
 import { isScore } from './scores';
 import { findMessage, type Action, type State, type UiState } from './state';
 import type { Mode, ProviderChoice, ScoreKey, Settings, Theme } from './types';
@@ -142,8 +143,11 @@ export type UsageEvent =
   | Ev<'quiz_answered', { source: QuizSource; round: number; leafId: Id | null; rating: Rating; ms: number; revealMs: number; stability: number | null }>
   /** Closed without a grade, at `stage`; `how`: esc, the close button, leaving the chat, or another quiz. */
   | Ev<'quiz_dismissed', { source: QuizSource; round: number; leafId: Id | null; stage: QuizStage; how: QuizClose; ms: number | null }>
-  /** The fast model's rating of a draft landed (prototype A only): the draft as rated. */
-  | Ev<'draft_rated', { text: string; percent: number; mode: Mode; model: string | null; chars: number }>
+  /**
+   * The fast model's rating of a draft landed (prototype A only): the draft as rated. `tip`: the
+   * suggestion the score line showed with it (`lib/tips.ts`), null for none; missing before 3 Dec 2026.
+   */
+  | Ev<'draft_rated', { text: string; percent: number; mode: Mode; model: string | null; chars: number; tip?: TipId | null }>
   /** A paste into the prompt; `draftChars`: the draft's length before it. */
   | Ev<'draft_paste', { text: string; chars: number; draftChars: number }>
   /** How a sent message was written: `ms` from the draft's first key or paste to send, key presses, of them Backspace/Delete, pastes. */
@@ -151,7 +155,7 @@ export type UsageEvent =
   /** A draft was emptied by hand, not sent (`draftLog.ts`). */
   | Ev<'draft_abandoned', { text: string; chars: number }>
   /** The score line's pop-up, after the pointer rested on it. `from`: who rated the draft. */
-  | Ev<'hint_hover', { which: 'line'; mode: Mode; percent: number; from: 'model' | 'demo' }>
+  | Ev<'hint_hover', { which: 'line'; mode: Mode; percent: number; from: 'model' | 'demo'; tip?: TipId | null }>
   /** The pointer rested on a chat message (as `rest_on_leaf` on a leaf). */
   | Ev<'message_rest', { messageId: Id; role: Role }>
   /** Selected text of the chat was copied; `messageId` and `role` when it lies in one message. */

@@ -135,7 +135,7 @@ describe('draft scorer: aborts, stale answers and timeouts', () => {
     expect(s.view('I think the tilt').rated).toEqual({ p: 0.75 });
     // Only the rating that landed reaches the usage log (draft_rated): the draft as rated, its length and the numbers.
     expect(s.rated).toEqual([['I think the tilt', { p: 0.75 }]]);
-    expect(draftRated('I think the tilt', { p: 0.75, model: 'fast' })).toEqual({ type: 'draft_rated', payload: { text: 'I think the tilt', percent: 75, mode: 'own', model: 'fast', chars: 16 } });
+    expect(draftRated('I think the tilt', { p: 0.75, model: 'fast' })).toEqual({ type: 'draft_rated', payload: { text: 'I think the tilt', percent: 75, mode: 'own', model: 'fast', chars: 16, tip: 'add_reason' } });
     for (let i = 0; i < MAX_FAILURES + 1; i++) await typed(s, `draft number ${i}`);
     expect(s.scorer.snapshot().unavailable).toBeNull();
   });
@@ -143,6 +143,13 @@ describe('draft scorer: aborts, stale answers and timeouts', () => {
   it('draft_rated: a draft longer than MAX_TEXT is cut, its length is the real one', () => {
     const { payload } = draftRated('z'.repeat(MAX_TEXT + 1), { p: 0.1 }) as { payload: { text: string; chars: number } };
     expect([payload.text.length, payload.chars]).toEqual([MAX_TEXT, MAX_TEXT + 1]);
+  });
+
+  it('draft_rated: the tip goes with it, in the light of the tutor\'s previous message', () => {
+    const tip = (p: number, previous: string | null) => (draftRated('idk', { p }, previous) as { payload: { tip: string | null } }).payload.tip;
+    expect(tip(0, null)).toBe('say_known');
+    expect(tip(0, 'What do you think happens next?')).toBe('answer_tutor');
+    expect(tip(1, null)).toBeNull();
   });
 
   it(`gives up after ${TIMEOUT_MS} ms; slow calls do not stop the model`, async () => {
