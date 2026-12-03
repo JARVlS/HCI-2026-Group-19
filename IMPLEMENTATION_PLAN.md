@@ -866,7 +866,8 @@ another tree through the concepts it touched). Demo: the seed chat starts as an 
 6. **`full` is visible**: under the tree, "not placed: tree full · <title>" (M3: not shown).
 7. **Judge failure**: never a placement without a judgement. Two tries; then the prompt is
    marked `failed`, nothing after it is placed, and it is tried first when the next prompt is
-   sent (or with *retry* under the tree).
+   sent, when the chat is opened again (also for a prompt a reload left `placing`), or with
+   *retry* under the tree.
 8. **Revisits** (M3: from a click log, never built): opening a prompt from the tree, outline,
    forest or a leaf's list counts once per 30 s, not for the chat's newest prompt; it takes effect
    at the next prompt, as in M3. w = f never decays (as in M3).
