@@ -137,7 +137,8 @@ What the server decides per task (from `[vars]` in `wrangler.toml`):
 | task | model | max_tokens | effort |
 |---|---|---|---|
 | `chat` | `MODEL_CHAT` (`claude-sonnet-5-5`) | `MAX_TOKENS_CHAT` (4096) | `EFFORT_CHAT` (`low`, or `none`) |
-| `analyze`, `tree`, `quiz` | `MODEL_ANALYZE` (`claude-haiku-5-5`) | `MAX_TOKENS_JSON` (4096) | `EFFORT_ANALYZE` (`low`, or `none`) |
+| `analyze`, `tree` | `MODEL_ANALYZE` (`claude-haiku-5-5`) | `MAX_TOKENS_JSON` (4096) | `EFFORT_ANALYZE` (`low`, or `none`) |
+| `quiz` | `MODEL_SQUIRREL`, the weak model (below); `none`: as `analyze` | 700 (with `none`: `MAX_TOKENS_JSON`) | none |
 
 The client cannot choose the model or `max_tokens`: unknown fields such as `model` are a 422.
 Both models think before answering (adaptive thinking is on by default); thinking tokens count
@@ -157,6 +158,13 @@ the schema needs `"additionalProperties": false` and a `required` list, for exam
     "type": "object", "additionalProperties": false, "required": ["label", "mode"],
     "properties": { "label": { "type": "string" }, "mode": { "enum": ["own", "together", "ai"] } } } } } }
 ```
+
+**Task `quiz` on the weak model** (the squirrel's questions and quizzes). With `MODEL_SQUIRREL` set
+to a model name, the call goes to the fast slot's API (`FAST_BASE_URL`, secret `FAST_API_KEY`)
+instead of Claude. Request, response, limits and budgets are the same; the tokens count under task
+`quiz`. That API gets no structured-output option: the schema is put into the system prompt and the
+JSON object is cut out of the answer, so the frontend must validate its shape. No object, or a
+cut-off one, is a 502 (`invalid_model_output`, `output_truncated`).
 
 Response (not streamed):
 
@@ -665,11 +673,16 @@ use up their budget on chat.
 
 - **Tree data structure:** Jonas' task, and it lives in the frontend (ADR-2: `KnowledgeTree`,
   `projectTree`). The backend will only store the rows (`/sync`).
-- **Split and rebalance rules:** come from the Integer Programming milestone (M3 of the course,
-  Gurobi notebook in `research/`) and plug into the frontend `TreePlanner` (`HeuristicPlanner` until
-  then, `OptimalPlanner` after). The backend never decides how trees look.
-- The `tree` task here only relays a structured call: the frontend sends the prompt and the
-  schema and gets JSON back.
+- **How trees look:** since 3 Dec 2026 the frontend places every new prompt with the logic of
+  our course milestone M3 (frontend ADR-18, `frontend/src/lib/m3/`, spec in `research/m3-tree/`);
+  concept trees of older messages keep the frontend `TreePlanner`. The backend never decides how
+  trees look.
+- The `tree` task here only relays a structured call: the frontend's tree judge sends its prompt
+  and schema (`frontend/src/ai/prompts/tree.ts`, `frontend/src/ai/schemas/tree.ts`) once per
+  new student prompt and gets JSON back (title, root fit, fits against the chat's earlier
+  prompts), on `MODEL_ANALYZE` like `analyze`. No backend change was needed. Each prompt's tree
+  node is saved as an extra message field (`tree`, in `meta_json`); a restructure re-sends older
+  messages with their new slot, which `/sync` replaces like any message.
 
 ## Where this differs from the plan
 

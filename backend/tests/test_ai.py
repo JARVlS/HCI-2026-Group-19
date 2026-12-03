@@ -441,3 +441,50 @@ def test_score_tokens_count_against_the_budget(upstream):
         response = client.post("/api/ai/complete", json=chat(), headers=headers)
     assert response.status_code == 429 and response.json()["error"]["code"] == "budget_exceeded"
     assert len(upstream.requests) == 1
+
+
+# --- task quiz on the weak model (MODEL_SQUIRREL) -----------------------------------------
+
+def _small_reply(content, finish="stop"):
+    return FakeResponse(200, json.dumps({
+        "choices": [{"message": {"role": "assistant", "content": content}, "finish_reason": finish}],
+        "usage": {"prompt_tokens": 40, "completion_tokens": 9},
+    }))
+
+
+def _quiz(client, headers):
+    return client.post("/api/ai/complete", json=chat(task="quiz", schema=SCHEMA), headers=headers)
+
+
+@pytest.mark.parametrize("content", ['{"label": "x"}', '```json\n{"label": "x"}\n```', 'Sure: {"label": "x"}'])
+def test_quiz_goes_to_the_small_model(upstream, content):
+    env = make_env(MODEL_SQUIRREL="small-model")
+    upstream.responses.append(_small_reply(content))
+    with build_client(env, upstream) as client:
+        token = client.post("/api/session", json={}).json()["token"]
+        response = _quiz(client, {"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert response.json() == {"output": {"label": "x"}, "usage": {"inputTokens": 40, "outputTokens": 9},
+                               "model": "small-model", "truncated": False}
+    sent = upstream.requests[0]
+    assert sent["url"] == "https://fast.test/v1/chat/completions"
+    assert sent["body"]["model"] == "small-model"
+    assert sent["body"]["max_tokens"] == 700
+    assert sent["body"]["messages"][0]["role"] == "system"
+    assert '"label"' in sent["body"]["messages"][0]["content"]
+    assert usage_rows(env) == [{"task": "quiz", "input_tokens": 40, "output_tokens": 9}]
+
+
+@pytest.mark.parametrize("content,finish,code", [
+    ("no json here", "stop", "invalid_model_output"),
+    ('{"label": ', "length", "output_truncated"),
+])
+def test_quiz_small_model_bad_answer_is_502_and_recorded(upstream, content, finish, code):
+    env = make_env(MODEL_SQUIRREL="small-model")
+    upstream.responses.append(_small_reply(content, finish))
+    with build_client(env, upstream) as client:
+        token = client.post("/api/session", json={}).json()["token"]
+        response = _quiz(client, {"Authorization": f"Bearer {token}"})
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == code
+    assert usage_rows(env) == [{"task": "quiz", "input_tokens": 40, "output_tokens": 9}]

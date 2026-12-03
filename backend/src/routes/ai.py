@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 import db
 import llm
 import scoring
+import small
 from auth import CurrentUser
 from config import AppSettings, Env, Settings, secret
 from errors import ApiError
@@ -60,6 +61,8 @@ async def complete(
 ) -> Any:
     """Relay one call to Claude. The server picks model, max_tokens and effort per task and
     enforces the per-user daily token budget and the project's total token budget. See docs/api.md for the SSE format."""
+    if body.task == "quiz" and settings.model_squirrel is not None:
+        return await _complete_small(body, user.id, settings, env, upstream)
     api_key = secret(env, "ANTHROPIC_API_KEY")
     day = await _check_limits(body, user.id, settings, env)
 
@@ -86,6 +89,26 @@ async def complete(
     await record(usage)  # also for refusals and truncated answers: those tokens were billed
     output, truncated = llm.parse_message(body.task, data)
     return CompleteResponse(output=output, usage=usage, model=model, truncated=truncated)
+
+
+async def _complete_small(
+    body: CompleteRequest, user_id: str, settings: Settings, env: Any, upstream: Upstream
+) -> CompleteResponse:
+    """Task `quiz` on the weak model (the fast slot's API). Same request, response, limits and
+    budgets as the Claude tasks; the tokens count under task `quiz`."""
+    api_key = secret(env, "FAST_API_KEY")
+    day = await _check_limits(body, user_id, settings, env)
+    response = await upstream.post(
+        scoring.completions_url(settings), scoring.request_headers(api_key),
+        json.dumps(small.build_body(body, settings)),
+    )
+    if response.status != 200:  # nothing was generated, so nothing is recorded
+        raise llm.upstream_error(response.status, await response.text(), api_key)
+    data = json.loads(await response.text())
+    usage = scoring.usage_from(data.get("usage") or {})
+    if usage.total > 0:  # also when the answer cannot be parsed: those tokens were billed
+        await db.add_usage(env.DB, user_id, day, body.task, usage.input_tokens, usage.output_tokens)
+    return CompleteResponse(output=small.parse(data), usage=usage, model=settings.model_squirrel, truncated=False)
 
 
 @router.post("/ai/score", response_model=ScoreResponse)

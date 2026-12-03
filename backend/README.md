@@ -42,7 +42,8 @@ SDK is not verified in that runtime. The fast model is called the same way (no `
 | Slot | Used by | Vars | API and key |
 |---|---|---|---|
 | chat (slow) | `/ai/complete`, task `chat` | `MODEL_CHAT`, `EFFORT_CHAT`, `MAX_TOKENS_CHAT` | Anthropic Messages API at `ANTHROPIC_BASE_URL`, secret `ANTHROPIC_API_KEY` |
-| analyze (slow) | `/ai/complete`, tasks `analyze`, `tree`, `quiz` | `MODEL_ANALYZE`, `EFFORT_ANALYZE`, `MAX_TOKENS_JSON` | the same |
+| squirrel (weak) | `/ai/complete`, task `quiz` | `MODEL_SQUIRREL` (`none`: the analyze slot) | the fast slot's API and key; JSON asked for in the prompt |
+| analyze (slow) | `/ai/complete`, tasks `analyze`, `tree` | `MODEL_ANALYZE`, `EFFORT_ANALYZE`, `MAX_TOKENS_JSON` | the same |
 | fast | `/ai/score` (one token, its probabilities are the score) | `MODEL_FAST` | OpenAI-compatible chat completions with `logprobs` at `FAST_BASE_URL`, secret `FAST_API_KEY` |
 
 Claude's API returns no token probabilities, hence the third slot with another API format. Any
@@ -110,6 +111,7 @@ the Worker bundle (pywrangler bundles only `[project.dependencies]`, see `pylock
 | `TOTAL_TOKEN_BUDGET` | var | tokens for all users together, never resets (900000, at most 10 USD) |
 | `ANTHROPIC_BASE_URL` | var | planned: `https://api.anthropic.com`; today the Bedrock endpoint; locally the fake API |
 | `MODEL_FAST` | var | the fast slot's model: `zai.glm-4.7` (picked on 17 Nov 2026, see the comment in `wrangler.toml`) |
+| `MODEL_SQUIRREL` | var | the weak model for task `quiz`, on `FAST_BASE_URL`: `zai.glm-4.7`; `none` sends the task to `MODEL_ANALYZE` |
 | `FAST_BASE_URL` | var | OpenAI-compatible API base, `/chat/completions` is appended: `https://bedrock-mantle.eu-north-1.api.aws/v1`; locally the fake API (`http://127.0.0.1:8790/v1`) |
 
 Vars live in `[vars]` in `wrangler.toml`. Secrets never go in a file that is committed: on Cloudflare
