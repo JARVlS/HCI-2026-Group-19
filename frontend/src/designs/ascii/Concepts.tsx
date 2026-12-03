@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { CHAT } from '../../lib/nav';
 import { useStore } from '../../lib/store';
 import { G, K, useUi } from './ui';
 
@@ -21,7 +22,7 @@ export interface Concept {
 
 /** The interaction concepts: the `?` sheet lists them all, the guided tour shows them one at a time. */
 export function useConcepts(): Concept[] {
-  const { dispatch, messages, navigate } = useStore();
+  const { dispatch, messages, navigate, squirrel } = useStore();
   const ui = useUi();
   const delegate = 'Write me a summary of backpropagation for my exam';
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
@@ -29,23 +30,23 @@ export function useConcepts(): Concept[] {
     {
       name: 'thought linter',
       target: '.a-composer',
-      principle: 'explainable feedforward',
-      body: 'arbor reads your prompt as you type, the way a spellchecker reads spelling. the words that hand the thinking away get a wavy underline (dashed: together, solid: yours), and the reason sits right below. you see why before you send.',
-      try: 'type a delegating prompt',
+      principle: 'explainable feedback',
+      body: 'each prompt is rated: how much of the thinking was yours? answering the tutor’s question counts, however short.',
+      try: 'write a delegating prompt',
       run: () => ui.fill(delegate),
     },
     {
       name: 'modeline',
       target: '.a-modeline',
       principle: 'ambient awareness · calm technology',
-      body: 'like vim’s -- insert --, the bar at the bottom always says who is thinking right now, and which keys work in this moment. it sits in the periphery and never asks for attention. even the caret takes the colour of the mode.',
-      try: 'start typing, watch the bottom left',
+      body: 'the bottom bar shows your share of the thinking and which keys work right now.',
+      try: 'look at the bottom',
       run: () => ui.fill('I think '),
     },
     {
       name: 'predict → reveal',
       principle: 'desirable difficulty · generation effect',
-      body: 'with nudges on active, a delegated answer arrives veiled: its shape is visible, its words are not. type a hunch and reveal it, and the words you already had light up. or just reveal it. it is never blocked, one key either way.',
+      body: 'a delegated answer arrives veiled. type a guess to reveal it, or just reveal it.',
       try: 'send a delegating prompt',
       run: () => {
         dispatch({ type: 'settings', patch: { nudge: 'active' } });
@@ -53,12 +54,12 @@ export function useConcepts(): Concept[] {
       },
     },
     {
-      name: 'two views, one tree',
+      name: 'your tree',
       target: '.a-tree-head',
       pane: true,
       principle: 'multiple views · object constancy',
-      body: 'the same knowledge as a growing plant or as a `tree` outline that is faster to scan and read aloud. switch, and every leaf glides to its place in the other view, so you never lose it.',
-      try: 'switch the view',
+      body: 'each prompt grows a named branch where it fits best. press t to switch between plant and outline.',
+      try: 'switch plant and outline',
       run: () => ui.setView(ui.view === 'tree' ? 'outline' : 'tree', 'click'),
     },
     {
@@ -66,7 +67,7 @@ export function useConcepts(): Concept[] {
       target: '.a-scrub',
       pane: true,
       principle: 'feedforward of consequences',
-      body: 'drag time forward to see what would fade if you stopped reviewing. letters drop out of labels and forgotten leaves fall to the ground. what you delegated falls first, what you reasoned through stays. an illustrative model, not a measurement.',
+      body: 'drag time forward to see what would fade without review.',
       try: 'jump two weeks ahead',
       run: () => ui.setDays(14),
     },
@@ -75,7 +76,7 @@ export function useConcepts(): Concept[] {
       target: '.a-legend .a-btn',
       pane: true,
       principle: 'overview first, zoom and filter, details on demand',
-      body: 'pinch out and the tree becomes one of many. every chat shrinks to a crown of glyphs, fallen leaves show what is fading. hover a tree and labelled roots run to the chats it shares ideas with. zoom into one for the full tree and what to revisit.',
+      body: 'zoom out to see all your trees as a forest. hover one to see what it shares with others.',
       try: 'open the forest',
       run: () => navigate({ kind: 'forest' }, { via: 'click' }),
     },
@@ -83,7 +84,7 @@ export function useConcepts(): Concept[] {
       name: 'drawn links',
       target: '.a-msg.is-ai',
       principle: 'brushing & linking',
-      body: 'hover a message and a line is drawn from it to the leaves it grew. hover a leaf and the line finds its message, pointing up or down if it is scrolled away.',
+      body: 'hover a message to find its branch, or a branch to find its message.',
       try: 'hover any message',
       run: () => ui.focusPrompt(),
     },
@@ -91,7 +92,7 @@ export function useConcepts(): Concept[] {
       name: 'relabel in place',
       target: '.a-who-btn',
       principle: 'user control · error recovery',
-      body: 'click the glyph next to one of your messages: the evidence is underlined in your own words, with the confidence. not right? relabel it and the tree regrows.',
+      body: 'click the glyph next to a message to see why it got that label. disagree? change it.',
       try: 'open the last label',
       run: () => {
         if (!lastUser) return;
@@ -103,31 +104,34 @@ export function useConcepts(): Concept[] {
       name: 'command line',
       target: '.a-prompt',
       principle: 'flexibility & efficiency · recognition over recall',
-      body: 'everything is reachable from the keyboard. type / and every command is listed with what it does. tab cycles demo prompts. nothing has to be remembered.',
+      body: 'type / to see everything you can do.',
       try: 'type /',
       run: () => ui.fill('/'),
     },
     {
       name: 'squirrel',
-      target: '.a-sq-btn',
+      target: '.a-companion',
       pane: true,
       principle: 'ambient presence, non-judgmental tone',
-      body: 'a small companion holds an acorn in the glyph language and says what the last prompt meant. on its own it moves only when something changes, never on a loop, and it never looks sad when you delegate. hover it and it notices you; poke it and it tosses its acorn and tells you something useful: which leaf is least yours, what would fade, where the forest is.',
-      try: 'see it cheer: share your own take',
-      run: () => ui.fill('I think the learning rate is the size of each step downhill, so if it is too big we overshoot'),
+      body: 'pause, and it suggests what to try next; click one to put it in your prompt. quiz me asks a quick recall question.',
+      try: 'quiz me',
+      run: () => {
+        navigate(CHAT, { via: 'click' });
+        void squirrel.openQuiz('button');
+      },
     },
     {
       name: 'chats ↔ trees ↔ leaves',
       target: '.a-grew',
       principle: 'two-way links · information scent',
-      body: 'every chat is kept. c lists them by day, each with the crowns of the trees it grew. a chat names its trees at the top; a tree in the forest lists the chats it was grown in; a leaf lists every message that touched it. pick one and you land in that chat, on that message.',
+      body: 'press c to see all your chats. pick a branch to land on the message that grew it.',
       try: 'open your chats',
       run: () => navigate({ kind: 'chats' }, { via: 'click' }),
     },
     {
       name: 'radial navigation',
       principle: 'marking menu · direction, not distance (fitts)',
-      body: 'hold alt (option on a mac) and a ring of eight places opens at the pointer: chat, chats, tree, forest, study, concepts, settings, new chat. point toward one and let go. the places never move, so after a few times you flick without waiting for the ring, and it never shows. rest on chats for your recent ones. typing is safe: altgr, option + a key and alt + tab never open it. on touch, press and hold on empty space. the back button undoes any of it.',
+      body: 'hold alt, point and let go to jump anywhere, a quiz included. on touch, press and hold.',
       try: 'hold alt, point, let go',
       run: () => ui.focusPrompt(),
     },
@@ -226,7 +230,7 @@ export function Concepts() {
           ))}
         </ol>
         <p className="a-sheet-foot a-dim">
-          one store, many designs: the conversation, classifier and scripted assistant are shared. type <K>/design classic</K>{' '}
+          one store, many designs: the conversation, the judge and the scripted assistant are shared. type <K>/design classic</K>{' '}
           to compare.
         </p>
       </div>
@@ -238,7 +242,7 @@ export function Concepts() {
 export function Welcome({ titleId }: { titleId: string }) {
   return (
     <>
-      <p className="a-dim">arbor · a browser extension for llm chats</p>
+      <p className="a-dim">arbor</p>
       <h2 id={titleId}>who’s doing the thinking?</h2>
       <ul className="a-intro-modes">
         <li>
@@ -251,10 +255,7 @@ export function Welcome({ titleId }: { titleId: string }) {
           <G mode="ai" /> <b>delegated</b> <span className="a-dim">the ai did the thinking. fine, just visible</span>
         </li>
       </ul>
-      <p>
-        arbor reads each prompt as you type and grows every concept into a leaf on this chat’s tree. filled leaves are yours.
-        zoom out and all your chats form a forest.
-      </p>
+      <p>every prompt gets one of these and grows a named branch on your tree.</p>
     </>
   );
 }

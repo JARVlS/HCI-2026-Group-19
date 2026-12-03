@@ -1,3 +1,4 @@
+import { cutMiddle } from '../../lib/text';
 import type { ScoreInput } from '../provider';
 
 /**
@@ -28,10 +29,22 @@ const THINKING_STEPS = [
   "Whether the student is right does not matter: a wrong claim or a misconception is still the student's own thinking.",
 ];
 
+/**
+ * The only judge of a draft or a sent message (ADR-6, amended 3 Dec 2026): the message, read after
+ * the tutor's previous message and nothing else.
+ */
+const CONTEXT_STEPS = [
+  "Read it in the light of the tutor's previous message, if there is one. That message is context only: never rate it, never answer it.",
+  `If the tutor asked a question or set a task there and the student answers it, the answer is the student's own thinking, however short ("because the gradient points uphill", a number, "the second one"): 4, or 5 with a reason or a worked step.`,
+  '"idk", "no idea", "yes please" (taking up an offer to explain) or "just tell me" is not an answer: 1.',
+  'If the student asks or requests something instead, ask whether it makes sense after that message: a follow-up that builds on, checks or probes what was just said shows they are thinking along (3, or 4 when it states their own idea); a bare hand-over, or a request that does not engage with what was just said, does not (1 or 2).',
+  "If the message quotes a question and then answers it, rate only the student's answer, never the quoted question.",
+];
+
 export const THINKING_SYSTEM = [
   "You rate one message that a student wrote to an AI tutor. Question: how much of the thinking in this message is the student's own?",
+  ...CONTEXT_STEPS,
   ...THINKING_STEPS,
-  'Earlier turns are context only: rate the student message at the end.',
   'Answer with a single digit from 1 to 5 and nothing else.',
 ].join(' ');
 
@@ -51,7 +64,10 @@ export const CORRECT_SYSTEM = [
 
 /** Long texts are cut: the rating needs the gist, and the call stays small and fast. */
 const MAX_CHARS = 1500;
-const MAX_CONTEXT_CHARS = 400;
+/** The student's question as context of a guess. */
+const MAX_QUESTION_CHARS = 400;
+/** The tutor's previous message: start and end are kept, so a question at its end survives. */
+export const MAX_PREVIOUS_CHARS = 1200;
 const cut = (t: string, max = MAX_CHARS) => (t.length > max ? `${t.slice(0, max)}…` : t);
 
 const cue = (scale: Scale) => `Rating (1 to ${Object.keys(scale).length}):`;
@@ -79,14 +95,13 @@ export function scorePrompt(input: ScoreInput): ScorePrompt {
     case 'guess':
       return prompt(
         GUESS_SYSTEM,
-        ["The student's question:", cut(input.prompt, MAX_CONTEXT_CHARS), '', "The student's guess, before reading the answer:", cut(input.guess), '', cue(THINKING_SCALE)],
+        ["The student's question:", cut(input.prompt, MAX_QUESTION_CHARS), '', "The student's guess, before reading the answer:", cut(input.guess), '', cue(THINKING_SCALE)],
         THINKING_SCALE,
       );
     case 'thinking': {
-      const context = input.recent.length
-        ? ['Earlier in the conversation (context only):', ...input.recent.map((m) => `${m.role === 'user' ? 'student' : 'tutor'}: ${cut(m.text, MAX_CONTEXT_CHARS)}`), '']
-        : [];
-      return prompt(THINKING_SYSTEM, [...context, 'Student message:', cut(input.text), '', cue(THINKING_SCALE)], THINKING_SCALE);
+      const context = input.previous ? ["Tutor's previous message (context only):", cutMiddle(input.previous, MAX_PREVIOUS_CHARS), ''] : [];
+      // The student's message is cut in the middle too: an answer after a quoted question is at its end.
+      return prompt(THINKING_SYSTEM, [...context, 'Student message:', cutMiddle(input.text, MAX_CHARS), '', cue(THINKING_SCALE)], THINKING_SCALE);
     }
   }
 }

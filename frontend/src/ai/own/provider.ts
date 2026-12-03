@@ -1,12 +1,10 @@
 import type { ProviderKind } from '../../lib/domain';
 import { MODES } from '../../lib/modes';
-import { ArborProvider, LIVE_PROMPTS } from '../arbor/provider';
-import { ANALYZE_SYSTEM, analyzeMessage } from '../prompts/analyze';
+import { ArborProvider, jsonCall, LIVE_PROMPTS } from '../arbor/provider';
 import { chatMessages, chatSystem } from '../prompts/chat';
 import { scorePrompt } from '../prompts/score';
 import type { ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, ProviderErrorCode, ScoreInput, ScoreResult } from '../provider';
 import { ProviderError } from '../provider';
-import { TURN_ANALYSIS_SCHEMA, toTurnAnalysis } from '../schemas/turnAnalysis';
 import { Anthropic } from './anthropic';
 import { withModelList, type Target } from './http';
 import type { Keys } from './keys';
@@ -107,19 +105,16 @@ export class OwnProvider implements Provider {
     return { text, model, pendingQuiz: null };
   }
 
+  /** The analysis connection answers every structured task, the squirrel's too. */
   async json<K extends JsonTask>(task: K, input: JsonTasks[K]['input'], signal: AbortSignal): Promise<JsonTasks[K]['output']> {
-    if (task !== 'analyze') throw new ProviderError(`The own-model provider has no task ${task}.`, 'unknown');
+    const { name, system, user, schema, read } = jsonCall(task, input);
     const l = this.link('analysis');
     if (l.kind === 'arbor') return this.arbor.json(task, input, signal);
     if (l.kind === 'off') throw new ProviderError('The analysis has no connection.', 'unknown');
-    const call: JsonCall<JsonTasks['analyze']['output']> = {
-      name: 'turn_analysis',
-      system: ANALYZE_SYSTEM,
-      user: analyzeMessage(input),
-      schema: TURN_ANALYSIS_SCHEMA,
-      read: (raw) => toTurnAnalysis(raw, { hasSubject: Boolean(input.subjectId) }),
-    };
-    return (await this.run(l.api, () => l.api.json(call, signal))).value;
+    const call: JsonCall<JsonTasks[K]['output']> = { name, system, user, schema, read: (raw) => read(raw) };
+    const answer = await this.run(l.api, () => l.api.json(call, signal));
+    // The squirrel's answers say which model wrote them.
+    return task === 'suggest' || task === 'quiz' ? { ...answer.value, model: answer.model } : answer.value;
   }
 
   /** None while scores are off: then turns keep the analysis's numbers (turn.ts). */

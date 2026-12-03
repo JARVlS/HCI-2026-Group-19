@@ -21,10 +21,63 @@ export function stability(score: number, visits = 1): number {
   return 9 * 6 ** score * (1 + 0.5 * Math.max(0, visits - 1));
 }
 
+/** Share likely still remembered after `ageDays` with time constant `s`, 0..1. */
+const decay = (s: number, ageDays: number) => (ageDays <= 0 ? 1 : Math.exp(-ageDays / s));
+
 /** Share likely still remembered, 0..1. */
 export function retention(score: number, ageDays: number, visits = 1): number {
-  if (ageDays <= 0) return 1;
-  return Math.exp(-ageDays / stability(score, visits));
+  return decay(stability(score, visits), ageDays);
+}
+
+/* ───────────── Quiz reviews ─────────────
+ * The squirrel's quiz (`lib/recall.ts`, `lib/reviews.ts`): the student grades how easy an answer
+ * came, as in Anki. A review restarts the leaf's age and sets a new time constant, so the same
+ * curve carries it: nothing else of the model changes, and a leaf without reviews is as before.
+ */
+
+/** How easy it was to remember, Anki's four buttons. */
+export type Rating = 'again' | 'hard' | 'good' | 'easy';
+export const RATINGS = ['again', 'hard', 'good', 'easy'] as const satisfies readonly Rating[];
+
+/** What a rating does to the time constant. Illustrative, like the rest of the model. */
+export const RATING_FACTOR: Record<Rating, number> = { again: 0.5, hard: 1.2, good: 2, easy: 3 };
+export const MIN_STABILITY = 1;
+export const MAX_STABILITY = 365;
+
+/** One graded quiz answer about one leaf. `stability`: the time constant after it, in days. */
+export interface Review {
+  leafId: string;
+  /** ISO timestamp. */
+  at: string;
+  rating: Rating;
+  stability: number;
+}
+
+/** The time constant after answering with `rating`, from the one before. */
+export const ratedStability = (before: number, rating: Rating) => Math.min(MAX_STABILITY, Math.max(MIN_STABILITY, before * RATING_FACTOR[rating]));
+
+/**
+ * The time constant of a leaf now: its last review's, else the model's own. A message about it
+ * after that review (`touchedAt`) is a revisit: it never leaves the leaf below the model's own.
+ */
+export function stabilityOf(score: number, visits: number, review?: Review, touchedAt?: string): number {
+  const base = stability(score, visits);
+  if (!review) return base;
+  return touchedAt && touchedAt > review.at ? Math.max(review.stability, base) : review.stability;
+}
+
+/**
+ * `retention` as the designs draw it, with reviews: `idleDays` is how long ago the view counts the
+ * leaf as last seen (0 in the pane's tree), `ahead` the days the scrubber previews. A review makes
+ * the leaf at most as old as the review is.
+ */
+export function keptShare(
+  leaf: { score: number; visits: number; touchedAt?: string },
+  { idleDays, ahead, review, now }: { idleDays: number; ahead: number; review?: Review; now: number | Date },
+): number {
+  if (!review) return retention(leaf.score, idleDays + ahead, leaf.visits);
+  const age = Math.min(idleDays, ageDays(review.at, now)) + ahead;
+  return decay(stabilityOf(leaf.score, leaf.visits, review, leaf.touchedAt), age);
 }
 
 /** Below this, a leaf counts as forgotten: it falls from the tree. */

@@ -1,8 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { DEMO_MODEL } from '../../data/demoRatings';
+import type { Message } from '../../lib/domain';
 import { prefersReducedMotion } from '../../lib/hooks';
 import { MODE_META, mean, pct } from '../../lib/modes';
 import { guessScoreWords, messageScoreWords, scoreView, type ScoreView, type ScoreWord } from '../../lib/scores';
 import { cut } from '../../lib/events';
+import { brushIds } from '../../lib/m3/project';
+import { treeNodes } from '../../lib/project';
 import { useStore } from '../../lib/store';
 import type { ChatMessage, Classification, Evidence, Mode } from '../../lib/types';
 import { Md, parseMd } from './Md';
@@ -114,7 +118,7 @@ function GrewTrees() {
         <span key={t.id}>
           {i > 0 && <span className="a-dim"> · </span>}
           <button className="a-grew-tree" onClick={() => navigate({ kind: 'forest', treeId: t.id }, { via: 'click' })} title={`open “${lower(t.title)}” in the forest`}>
-            <G score={mean(t.branches.flatMap((b) => b.leaves.map((l) => l.score)))} /> {lower(t.title)}
+            <G score={mean(treeNodes(t).map((l) => l.score))} /> {lower(t.title)}
           </button>
         </span>
       ))}
@@ -148,15 +152,17 @@ function LoadError({ error }: { error: string }) {
 
 /** Brushing: hovering a message lights its leaves, and the link overlay draws a line to them. A rest on any message is logged. */
 function useBrush(m: ChatMessage) {
-  const { state, dispatch, track } = useStore();
+  const { state, dispatch, track, messages } = useStore();
   const { setLink, restOn } = useUi();
-  const on = state.settings.enabled && m.conceptIds.length > 0;
+  // An M3 prompt lights its own node (a reply its prompt's); older messages their concepts.
+  const ids = brushIds(m as Message, messages);
+  const on = state.settings.enabled && ids.length > 0;
   return {
-    related: state.settings.enabled && m.conceptIds.some((id) => state.ui.highlight.includes(id)),
+    related: state.settings.enabled && ids.some((id) => state.ui.highlight.includes(id)),
     onMouseEnter: () => {
       restOn('message', m.id, () => track({ type: 'message_rest', payload: { messageId: m.id, role: m.role } }));
       if (!on) return;
-      dispatch({ type: 'highlight', ids: m.conceptIds });
+      dispatch({ type: 'highlight', ids });
       setLink({ kind: 'message', id: m.id });
     },
     onMouseLeave: () => {
@@ -190,6 +196,8 @@ function UserMsg({ m }: { m: ChatMessage }) {
           >
             you <G mode={c.mode} />
           </button>
+        ) : state.settings.enabled && state.settings.showTags ? (
+          <Unrated pending={m.scores?.thinking === 'pending' || (m as Message).analysis === 'pending'} />
         ) : (
           <span>you</span>
         )}
@@ -202,9 +210,20 @@ function UserMsg({ m }: { m: ChatMessage }) {
   );
 }
 
+/** A message the judge has not rated (yet): said plainly, never shown as one of the three labels. */
+function Unrated({ pending }: { pending: boolean }) {
+  const what = pending ? 'rating…' : 'not rated';
+  return (
+    <span className="a-unrated" title={what}>
+      you <G />
+      <span className="a-sr">, {what}</span>
+    </span>
+  );
+}
+
 const MARK: Record<Mode, string> = { own: '─', together: '┄', ai: '~' };
 
-/** Text with the classifier's evidence underlined (solid = you, dashed = together, wavy = AI). */
+/** Text with the analysis's quotes underlined (solid = you, dashed = together, wavy = AI). */
 export function Marked({ text, evidence, hot }: { text: string; evidence: Evidence[]; hot: number | null }) {
   const spans = evidence
     .map((e, i) => ({ ...e, i }))
@@ -225,7 +244,7 @@ export function Marked({ text, evidence, hot }: { text: string; evidence: Eviden
   return <>{out}</>;
 }
 
-/** The evidence as diagnostics: the words, and why they made the classifier lean that way. */
+/** The analysis's evidence as diagnostics: the words it quotes, and its reasons. */
 export function Diagnostics({
   text,
   c,
@@ -280,6 +299,8 @@ function ScoreLine({ words, className = '' }: { words: ScoreWord[]; className?: 
 function Why({ m, c, onHot }: { m: ChatMessage; c: Classification; onHot: (i: number | null) => void }) {
   const { dispatch } = useStore();
   const scores = messageScoreWords(scoreView(m.scores), c.overridden);
+  const thinking = m.scores?.thinking;
+  const isDemo = typeof thinking === 'object' ? thinking.model === DEMO_MODEL : (m as Message).provider === 'scripted';
   return (
     <div className="a-why" role="region" aria-label="Why this label">
       <p className={`a-why-head m-${c.mode}`}>
@@ -291,9 +312,10 @@ function Why({ m, c, onHot }: { m: ChatMessage; c: Classification; onHot: (i: nu
         </p>
       )}
       {c.overridden ? <p className="a-dim">relabelled by you.</p> : <Diagnostics text={m.text} c={c} onHot={onHot} />}
+      {isDemo && <p className="a-dim">demo rating from a fixed list, not a model.</p>}
       <div className="a-why-fix">
         {/* A scored message's label comes from its score, so the analysis's confidence is not shown. */}
-        <span className="a-dim">{c.overridden ? 'label' : m.scores ? 'not right?' : `${pct(c.confidence)}% sure · not right?`}</span>
+        <span className="a-dim">{c.overridden ? 'label' : m.scores || c.confidence === undefined || isDemo ? 'not right?' : `${pct(c.confidence)}% sure · not right?`}</span>
         <Radios<Mode>
           label="Who did the thinking"
           value={c.mode}

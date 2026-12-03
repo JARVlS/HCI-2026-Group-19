@@ -79,6 +79,13 @@ One codebase that works on desktop and iOS Safari, with full control over the in
 rendering (linter, veil, modeline need that). Arbor stays visually "an overlay on a chat". The
 mock-browser chrome in `ascii/App.tsx` stays for the study. An extension or MCP server is stretch work.
 
+*Amended 3 Dec 2026:* the mock-browser bar of the ascii design is removed (it took a row and read
+as noise rather than as an extension; this replaces "stays for the study"). The pane is a sidebar
+with a hide / show icon button as in current chat apps: in the pane's header while open, floating
+at the top right of the chat while closed. What the old "arbor" button showed stays visible
+elsewhere (paused, and the "you N%" balance, in the modeline). The classic design keeps its mock
+browser.
+
 ### ADR-2 Canonical data model (frontend owns it; backend shares or generates it, see ADR-12)
 Defined once in `frontend/src/lib/domain.ts` and mirrored by Pydantic models in
 `backend/src/models.py`. **JSON field names are camelCase on the wire** (Pydantic `alias_generator`).
@@ -198,6 +205,11 @@ parameters for this planner or a policy implemented as `OptimalPlanner`. The Gur
 stays in the notebook (no runtime dependency). Splits must keep leaf ids, so the ASCII tree can
 animate leaves gliding into the new tree (object constancy, as with the outline toggle).
 
+*Amended 3 Dec 2026 (ADR-18):* the tree **structure** of prompts sent from now on comes from our
+M3 itself, not from this planner: one node per student prompt, placed by M3's objective. Concepts,
+attempts, the planner and the concept trees stay for messages sent before, and still feed
+retention, mastery, groves and roots between trees.
+
 ### ADR-3 The frontend orchestrates a turn; the backend is a thin, guarded relay plus persistence
 Prompts, JSON schemas and turn logic live in **TypeScript** (`frontend/src/ai/`). That's the only
 way every provider (backend Claude, BYOK, local Ollama, ChatGPT) behaves identically without
@@ -311,6 +323,25 @@ guesses at predict → reveal (a guess can only raise independence). A scale, be
 question gives 0 or 1 on a good model and a weak model's uncertainty otherwise. The analysis keeps
 choosing concepts, reasons and quotes. Scores are stored on the user message; a relabel wins.
 Claude returns no token probabilities, so providers without `score` keep the analysis's numbers.
+
+*3 Dec 2026, supersedes tier 1 above:* **the model is the only judge.** All deterministic judging
+is removed: `classify.ts` (word rules, underlines, word tooltips), the naive-Bayes word filter
+(`thinkingFilter.ts`, `liveFilter.ts`, its weights, `/filter`, `filter_rated`) and every rule-based
+fallback. What is left:
+- The fast score (`ai/prompts/score.ts`, same 1–5 digit scale and logprobs, no backend change)
+  judges a draft and a sent message. Its context is **only the tutor's previous reply**, cut in the
+  middle so a question at its end survives: an answer to a question asked there is the student's own
+  thinking however short (not "idk", "yes please", "just tell me"); a follow-up that builds on or
+  probes it is thinking along; a bare hand-over or an unrelated request is not; a quoted question
+  followed by an answer is rated on the answer. The analysis prompt has the same guidance in short.
+- While typing, the draft is rated after a 1.2 s pause or at the end of a sentence; until the rating
+  of exactly the current text lands, the score line is blurred.
+- At send, the chat request waits up to 2.5 s for the score, so the tutor and predict → reveal use
+  it; without one the request goes unlabelled and unveiled. A message not judged yet shows an
+  "unrated" glyph, never an invented label (`classification` is absent).
+- The scripted demo has fixture ratings of its own prompts (demo data), nothing for other text.
+- `looksLikeQuizAnswer` (quiz flow, not a judge) lives in `lib/quiz.ts`.
+- The usual turn analysis still gives concepts, reasons and quotes, underlined on a sent message.
 
 ### ADR-7 Knowledge state = help-aware Bayesian Knowledge Tracing (client-side, from attempts)
 Two quantities per concept, kept apart on purpose:
@@ -616,7 +647,9 @@ URL params for the study (`?pid&cond&…`) stay in the query string; the hash on
 `concepts`, `settings` (`section: 'model'` is the model sheet). `tree`, `graph` and `study` become
 kinds when M5 builds them; tree vs. outline stays a setting of the pane (it is the start value of
 the third A/B candidate). The store keeps the view without the chat id (the active chat), the URL
-has it. The *study* wedge keeps its place, dim, and says it comes with M5. The settings pop-up has a
+has it. The *study* wedge keeps its place, dim, and says it comes with M5.
+*3 Dec 2026:* the ↓ wedge is **quiz** now (M11 U2); no other wedge moved. A study hub (M12) would
+need that decision again. The settings pop-up has a
 URL but never its own history entry (a click outside it must not be undone by an async
 `history.back()`). The nested *chats* ring is pointer only; keyboard users have `c` and `/chats`.
 
@@ -636,6 +669,10 @@ the way of it. Rules, for every design:
 - The prompt spans the chat column and grows with its text up to half the screen height, then
   scrolls.
 - Screen readers get the verdict through a visually hidden live region instead of the visible list.
+
+*3 Dec 2026:* the first rule is superseded (ADR-6, same date): nothing is underlined while typing.
+The line stays, of fixed height; it is blurred, and silent for screen readers, until the model has
+rated exactly the current text.
 
 ### ADR-15 Judging while typing: measure first, then a cascade (17 Nov 2026, **PROPOSED**)
 ADR-6 keeps the linter (tier 1) on word rules: instant and free. After send, the fast model's
@@ -672,6 +709,14 @@ and the underlines disagree, the score line follows tier 1 and says so on hover.
 rules by at least 10 points of agreement on the team-rated set and its median latency stays under
 1 s; otherwise keep the rules and gate tier 1 to unsure drafts. Train a local model only once a
 labelled set of 500 or more prompts exists (study data needs consent first).
+
+*3 Dec 2026, superseded:* the cascade is dropped before its decision rule was applied. Tier 0
+(rules, word filter) is removed and the fast model is the only judge (ADR-6, same date). The reason
+is not a measured comparison: the team wants one judge that sees the context (an answer to the
+tutor's question is not a delegation), and word rules cannot. The offline numbers above stay in
+`frontend/eval/results/`. Open: the new judge prompt has **not** been run against a real model
+(`npm run eval:linter` with `VITE_API_URL`; the set now has 28 cases in context), and the labels
+are still a draft. Ideas for reliability: `research/judge-suggestions.md`.
 
 ### ADR-16 A revealed guess is judged by meaning, not by shared words (17 Nov 2026, **PROPOSED**)
 At predict → reveal the student types a guess, then sees the answer. Today two things judge it,
@@ -787,6 +832,95 @@ ADR-7), whether the student has never heard of it or has reviewed it in Anki for
   turn's topic, so the tutor can quote the lecture's own definition. About +500 tokens per turn.
 
 ---
+
+### ADR-18 The knowledge tree is M3's placement of the chat's prompts (3 Dec 2026)
+Our HCI Milestone 3 (team repo `jonas6101/HCI-M3`) optimised a sidebar tree of a study session's
+prompts as an integer program. Until now Arbor grew concept trees from the turn analysis and left
+the M3 result out (ADR-2's `TreePlanner` seam was never filled). From 3 Dec 2026 the tree of a
+chat **is** the M3 placement of that chat's prompts. Spec, data and fixtures:
+`research/m3-tree/` (`SPEC_M3_TREE.md` first); code: `frontend/src/lib/m3/`.
+
+**What is taken from M3 unchanged** (formulation v2, `config.yaml`):
+- **One node = one student prompt**, shown by a short title. Trees are the root slots of a fixed
+  template {R, b, D, visible?}: default R 4, b 3, D 3 (branch `implementation`, 52 slots); the
+  `fold` variant (2 / 4 / 3, 3 visible per list, the rest behind "▸ more") runs on the same code
+  (`?tree=fold`, per chat: the template of its first prompt).
+- On every new prompt **all** prompts of the chat are placed again, maximising
+  `J = α·Σ fit − β·Σ f·T(slot) − μ·Σ w·d(slot, old slot) − F·[any move]`, with M3's constraints
+  (one slot each, lists fill from the top, no prompt under an empty slot, child fit ≥ τ = 0.25, no
+  minimum for roots), navigation time T (Model Human Processor + Fitts), move distance d, revisits
+  f = w = 1 + re-reads, and α 1, β 0.25, μ 0.3, F 0.2. Actions: `new_tree`, `branch`,
+  `restructure` (older prompts moved), `full` (no feasible slot; the prompt is never placed).
+- Judge scores are write-once; the judge only scores, the optimiser decides.
+
+**How it runs in the app** (`lib/m3/placer.ts`): after send, the prompt is judged with the new
+`tree` task and placed; per chat a queue places prompts strictly in send order (a second message
+sent before the first one's judge answered waits for it). Each user message stores its node in
+the extra field `tree` (status, slot, title, root fit, `fit` per earlier prompt, revisits); the
+backend keeps unknown message fields in `meta_json`, so there is **no schema change**, and a
+restructure re-saves exactly the moved older messages (backend test
+`test_a_later_sync_of_an_older_message_replaces_its_meta`). A node with 52 earlier prompts' scores
+is about 2 KB of the 20 000 characters allowed. The pane, the outline, the forest and the drawn
+links show the structure: each root is a tree titled by its root prompt, its children are named
+branches (each a clickable prompt with its own glyph), grandchildren hang under them, slot order,
+ids = message ids (a restructure glides; a toast says "moved X under Y"). Usage events
+`tree_placed`, `tree_judge_failed`, `tree_revisit`.
+
+**"From now on":** messages without `tree` (sent before) keep their concept trees; prompts with
+`tree` are left out of the concept projection (a concept tree left empty is not shown). An old
+chat continued today places its new prompts with M3. The turn analysis keeps running: it still
+feeds attempts, retention, mastery, groves and roots between trees (a prompt node connects to
+another tree through the concepts it touched). Demo: the seed chat starts as an M3 tree.
+
+**Departures from M3, all of them:**
+1. **No integer program at runtime.** `place()` is pure TypeScript: every way to add the new
+   prompt (any list position, or taking a prompt's place and adopting it), a steepest-ascent local
+   search with compound moves (subtree moves, subtree swaps, place swaps that keep the children's
+   slots, adopt), then a branch and bound over the slots seeded with that result, which proves
+   optimality within a node budget (60 000) and a time limit (150 ms per step; `exact` says
+   whether it finished). Measured (3 Dec, this machine): all steps of M3's 10-, 15- and 25-prompt
+   cases equal the exact MILP solution (tree, action, moves, J); 300 random steps of up to 5
+   prompts all optimal against brute force; the local search alone misses 2 of 90 random
+   6-prompt steps (worst gap 0.26 in J); at 50 prompts (synthetic, noisy oracle) a 4 s search with
+   50× the budget found nothing better in 150 steps. Runtime per step: 25 prompts max 20 ms
+   (median 6), 50 prompts max ~110 ms (median ~25).
+2. **Ties** (M3 leaves them to the solver): fewer moved prompts, then the older prompt in the
+   earlier slot. M3's own greedy run has one tie (25 prompts, step 24); our IP steps have none.
+3. **The judge is an LLM** (M3 only specified it, docs/PLAN.md l.394-406, and ran an oracle):
+   `ai/prompts/tree.ts`, schema `ai/schemas/tree.ts`, routed by the backend to the analysis model
+   like `analyze`. Made precise: every step of the 1..5 scale, including 2 ("loosely related; the
+   lowest score at which it may still hang under p"), because M3's scale defined 1 as "unrelated
+   or broader", exactly what τ forbids, and left 2 undefined. Existing prompts are named n1, n2,
+   … in a fixed shuffle (M3: "shuffled with a fixed seed"); texts are cut (new prompt 600, others
+   160 characters); **the new prompt also gets the end of the tutor's reply before it** (400
+   characters), so "why?" or an answer to the tutor's question can be judged; earlier prompts get
+   none. A prompt the answer leaves out counts as 1. Not done: M3's cache by hash, temperature 0
+   (the API rejects it, ADR-3 notes). **The prompt has not been run against a real model yet.**
+4. **Names** (M3 has no rule): a noun phrase of 1–5 words, sentence case, at most 34 characters,
+   never generic ("Side question(s)", "Other", "Follow-up", "Question", "Answer", …), unique in the
+   chat (a word of the prompt, else "(2)"); a generic or empty title is replaced by the prompt's
+   content words, a bare follow-up by the tutor's last words or "Why: <parent>" (`lib/m3/names.ts`).
+   The legacy concept trees' fallback branch is named after its leaves ("Dropout & loss
+   function") instead of "Side questions"; stored data is unchanged.
+5. **Small talk** ("thanks", "ok") may be marked `node: false` by the judge and is not a node.
+6. **`full` is visible**: under the tree, "not placed: tree full · <title>" (M3: not shown).
+7. **Judge failure**: never a placement without a judgement. Two tries; then the prompt is
+   marked `failed`, nothing after it is placed, and it is tried first when the next prompt is
+   sent, when the chat is opened again (also for a prompt a reload left `placing`), or with
+   *retry* under the tree.
+8. **Revisits** (M3: from a click log, never built): opening a prompt from the tree, outline,
+   forest or a leaf's list counts once per 30 s, not for the chat's newest prompt; it takes effect
+   at the next prompt, as in M3. w = f never decays (as in M3).
+9. **Per chat, not per session**; a chat's template is fixed by its first prompt.
+
+**Consequences.** One more model call per prompt (the analysis model). Its size, from the
+browser check: about 600 tokens of instructions plus about 25 per earlier prompt in (2 529
+characters at 24 earlier prompts), about 20 per earlier prompt out (two scores each), plus the
+model's thinking. The tree no longer groups by concept: two chats about the
+same thing grow separate trees, joined by roots through shared concepts. M3's own caveats carry
+over (SPEC §5): scores are write-once and myopic, siblings are not scored against each other, μ
+0.3 sits near the first repair threshold, and its 1.00 accuracy came from an oracle. ADR-9's
+organisation policies are unchanged (not built).
 
 ## 4. API contract (backend ↔ frontend)
 
@@ -1094,6 +1228,17 @@ same concept mentioned in two chats is **one** concept (one leaf, two refs); pus
 the thresholds splits it without losing a leaf or a ref; eval agreement ≥ 70 % on
 message mode (tune prompts until it is, or report honestly).
 
+*3 Dec 2026, M3 trees (ADR-18, branch `hci/m3-trees`):* built: the tree structure of new prompts
+is our M3 (`lib/m3/`: template, `place()` solver, names, the `tree` judge for arbor / own /
+scripted, the per-chat queue, persistence on the message, projection, fold variant, revisits,
+events), with M3's fixtures as tests (`research/m3-tree/`). Checked in a browser (demo, and live
+mode against faked `/api` routes answering the judge with M3's oracle: the 25-prompt session
+reproduces M3's restructures at steps 5, 17, 21 and its final tree, revisits counted from clicks).
+Open: the judge prompt against a real model (not run; cost: one analysis-model call per prompt),
+a validation of real judge scores against hand labels (M3's Phase 6 plan: Spearman, best-parent
+agreement), whether the study uses `implementation` or `fold`, and the split / planner items
+above, which now concern only the concept trees of older messages.
+
 ### M5 Mastery (BKT) and study mode (FE, Nov 28–Dec 4) ⇢ M4
 - [ ] `lib/bkt.ts` (ADR-7) plus tests (hand-computed sequences, replay = incremental, overrides);
       `retention.ts` visuals driven by `mastery`; the scrubber previews `P(L)` decay to
@@ -1113,6 +1258,18 @@ message mode (tune prompts until it is, or report honestly).
 ### M6 Study instrumentation and conditions (FE + BE, Dec 1–5) ⇢ M5, M3 results
 - [ ] `lib/study.ts`: `StudyConfig` from `?pid&cond` (ADR-9); a visible but unobtrusive
       participant badge only in `?debug=1`.
+      *3 Dec 2026:* first step built, as `src/study/` (`conditions.ts`, `study.ts`, `current.ts`),
+      for a first A/B comparison, **real-time feedback vs. none**: `live` (prototype A: the score
+      while typing) and `nolive` (prototype B: no score line, no draft scoring, nothing reacting to
+      a draft). One build, one configuration. Everything after send is identical (labels, tree,
+      scoring at send, veil), and so is the guided tour. `?cond=a|b|live|nolive` and `?pid`,
+      saved (`arbor.study.v1`), default `live`; sent with `POST /api/session`; browser storage per
+      participant and condition; a `pid` skips the welcome screen. Every usage event carries
+      `prototype`; the logs page shows it on visits. Backend unchanged. Note the differences that
+      remain between the groups: in B the score is fetched at send, so its replies can start up to
+      2.5 s later than A's. Still open: the participant badge in `?debug=1` (not built), the study
+      task, and whether this comparison replaces or joins the conditions below (it is close to
+      ADR-9's second candidate, but that one hides every score; here only the live one).
 - [ ] **Conditions as data** in `study/conditions.ts`: both use the M3-optimal planner
       (`planner-params.json` from `research/`); **A = `split-chats`**, **B = `split-trees`**
       (ADR-9; confirm with TA). Same prototype, same task. Candidate DVs: time and errors to
@@ -1319,6 +1476,11 @@ never moves anything but the prompt itself.
 *Acceptance:* a team-rated set with inter-rater κ reported, the three judges compared on it, and
 ADR-15 decided with those numbers. The same numbers feed R4.
 
+*3 Dec 2026:* the rules and the word filter are removed (ADR-6, ADR-15 superseded), so the three-way
+comparison is moot. Built: the context-aware judge prompt, 28 labelled cases in context, an
+`eval:linter` that runs the model alone. Still open: the team's labels, the first run of the judge
+against a real model, and its agreement numbers in the report.
+
 ### M10 Semantic guess feedback at predict → reveal (BE + FE) ⇢ M3, ADR-16
 - [ ] Backend: task `grade` in the task allowlist (`schemas.py` `Task`), mapped to
       `MODEL_ANALYZE` / `EFFORT_ANALYZE` / `MAX_TOKENS_JSON`; tests; `docs/api.md`.
@@ -1397,6 +1559,45 @@ next visit) and logs `tour_step` with `how: 'try'`. Tests: `tour.test.ts`, the t
 `nav.test.ts`, `app.test.ts`, `app.events.test.ts`; screenshots of every step at 1400×900 light and
 dark and at 390×844. Open: the study note above (same tour in both A/B groups?), and the tour picks
 up concept #13 when M12 adds it.
+
+*3 Dec 2026, shorter tour (Leon):* every concept is now at most two short sentences about its core
+use, the welcome card says one sentence, and the tour card no longer shows the principle (the `?`
+sheet still does). Texts follow today's changes: the model-only judge, M3's named branches, the
+squirrel's ideas and quiz (its step's *try →* opens a quiz) and the radial *quiz* wedge. The tour is
+still the same in both prototypes, so no text mentions feedback while typing.
+
+**U2 The squirrel gets useful** (Leon, 3 Dec 2026)
+*Why:* the squirrel only mirrored the labels. It should help the student think: offer things to ask
+or explore, and keep what they learnt awake with quick self-graded quizzes.
+*Same in both A/B prototypes (ADR-9):* it is not part of the IV, and in B it never reacts to the draft.
+- [x] Tasks `suggest` and `quiz` on all providers, both backend task `quiz` (a weak model on the
+      backend branch `hci/squirrel-backend`); answers checked item by item, plain text.
+- [x] Ideas after 20 s of quiet, once per chat state; a click fills the prompt, never sends.
+- [x] Quiz card (space, 1–4 = again/hard/good/easy): by hand only (since 3 Dec, see below): radial ↓, *quiz me*, `/quiz [topic]`, `q` on a leaf, the forest, the tip.
+- [x] Reviews change the forgetting model (`lib/retention.ts`); kept in the browser only, no chat
+      message and no attempt.
+- [x] Study honesty: `turn_sent.squirrel` (`unchanged` | `edited` | null), unchanged ones left out
+      of the self-thinking curves and counted; events `suggest_shown/click`,
+      `quiz_shown/answered/dismissed`.
+- [x] Nothing by itself with nudges off, paused or the squirrel hidden; no polling, no calls on a
+      hidden page.
+*Changed 3 Dec 2026 (Leon):* the quiz no longer opens by itself after 90 s of quiet; it opens only
+when the student asks (*quiz me*, radial ↓, `/quiz`, `q` on a leaf, the forest, the tip).
+*Accept:* in `?demo=1`, 20 quiet seconds show ideas, a click fills the prompt and sends nothing;
+no quiz appears without a click; a grade moves the leaf in the forest; with nudges off
+neither happens.
+*Test:* `idle.test.ts`, `recall.test.ts`, `squirrel.test.ts`, `squirrelText.test.ts`,
+`ai/schemas/squirrel.test.ts` (fake timers, no network); screenshots at 1280×800 and 390×844.
+*Built (3 Dec 2026, branch `hci/squirrel`):* as above; details in `frontend/README.md` → *The
+squirrel*. **Changed behaviour:** `/quiz`, `q` on a leaf, the forest's *quiz* and the tip open the
+card instead of sending *"Quiz me on …"* (that still works typed, and from *make it yours*, which
+stays in the chat). Ideas are only made while the pane is open. **Open:** not run against a real
+model (neither the weak backend model nor an own endpoint), so the prompts are untested in the
+wild; the tour and `?` sheet texts do not mention any of it yet (the radial entry there still says
+*study*); the backend branch must be deployed for the weak model (until then task `quiz` goes to
+the analysis model).
+*Study note:* an idea can raise the thinking score of whoever answers it; report how often ideas
+were used per group.
 
 ### M12 Course materials and the instant overview (BE + FE, shaped in a brainstorm first) ⇢ M2, M2b, ADR-17; feeds M4 (seed), M5 (priors)
 *Why (Leon, 24 Nov 2026):* the tutor has to assume what the lecture covered and how far the

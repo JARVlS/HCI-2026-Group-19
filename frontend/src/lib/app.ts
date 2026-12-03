@@ -1,25 +1,32 @@
 import { createKeyStore } from '../ai/own/keys';
 import { OwnProvider } from '../ai/own/provider';
 import { parseSetup } from '../ai/own/setup';
-import type { Provider, ScoreResult } from '../ai/provider';
+import type { Provider } from '../ai/provider';
 import { chooseProvider, createProvider, isLiveChoice } from '../ai/providers';
 import { demoFixture } from '../ai/scripted/fixture';
+import { CONDITIONS } from '../study/conditions';
+import { NO_STUDY, type Study } from '../study/study';
 import { readAccount } from './account';
-import { classify } from './classify';
 import { newConversation } from './chats';
 import type { Id, ISO } from './domain';
+import { scoreFnOf } from './draftScore';
 import { cut, eventsOf, type EventEnv, type UsageEvent } from './events';
 import { createLive, type Backend, type Live } from './live';
 import { locate } from './locate';
+import { isPlaced } from './m3/node';
+import { schedulePlacing, waiting } from './m3/placer';
+import { projectForest } from './project';
 import { CHAT, initialView, routeOf, sameView, type NavVia, type View } from './nav';
 import { watchUsage } from './pageEvents';
+import { ReviewLog } from './reviews';
 import { SESSION_KEY } from './session';
+import { Squirrel } from './squirrel';
 import { isBusy, reducer, type Action, type DomainState, type State } from './state';
 import { SyncQueue, watchPage, type KeyValue } from './sync';
 import { EventLog, fingerprint } from './telemetry';
 import { resumeStep, TOUR_KEY, type TourHow } from './tour';
-import { isQuizAnswer, retryTurn, revealTurn, sendTurn, type TurnDeps } from './turn';
-import type { Classification, ProviderChoice, Settings } from './types';
+import { retryTurn, revealTurn, sendTurn, type SendInput, type TurnDeps } from './turn';
+import type { ProviderChoice, Settings } from './types';
 
 /**
  * The app without React (IMPLEMENTATION_PLAN.md, M1/M2): initial state from the URL and storage,
@@ -171,14 +178,14 @@ export interface AppOptions {
   backend: Backend;
   /** The build default for the provider (VITE_DEFAULT_PROVIDER). */
   build?: string;
+  /** The participant and the prototype they get (`study/`); default: none, the live prototype. */
+  study?: Study;
   /** Tests: answer every turn with this provider. */
   provider?: Provider;
   /** Browser events that trigger saving; null in tests that do not need them. */
   page?: { win: EventTarget; doc: EventTarget & { visibilityState: string } } | null;
   newId?: () => Id;
   now?: () => ISO;
-  /** Every judged sent message (live mode): the word filter learns from it (`LiveFilter.learn`). */
-  judged?: TurnDeps['judged'];
   /** The URL hash at start (`#/forest/…`): the first view (ADR-13). */
   hash?: string;
 }
@@ -207,6 +214,9 @@ export type App = ReturnType<typeof createApp>;
 
 export function createApp(opts: AppOptions) {
   const { storage, backend } = opts;
+  const study = opts.study ?? NO_STUDY;
+  /** Fixed for the visit: no setting or command changes it. */
+  const { liveFeedback } = CONDITIONS[study.condition];
   const newId = opts.newId ?? (() => crypto.randomUUID());
   const now = opts.now ?? (() => new Date().toISOString());
   const queue = new SyncQueue({
@@ -220,7 +230,7 @@ export function createApp(opts: AppOptions) {
     owner: () => fingerprint(stored(storage, SESSION_KEY)),
     context: () => {
       const s = store.getState();
-      return { design: s.settings.design, conversationId: s.session.activeConversationId };
+      return { design: s.settings.design, conversationId: s.session.activeConversationId, prototype: study.condition };
     },
     onReject: (message) => store.dispatch({ type: 'toast', text: message }),
     now,
@@ -276,6 +286,21 @@ export function createApp(opts: AppOptions) {
     if (isLive()) log.record(e);
   };
 
+  /** Quiz reviews stay in this browser; the demo keeps them in memory (it saves nothing). */
+  const reviews = new ReviewLog(() => (isLive() ? storage : null));
+  const squirrel = new Squirrel({
+    getState: store.getState,
+    provider,
+    forest: () => {
+      const { trees, concepts, attempts } = store.getState().domain;
+      return projectForest(trees, concepts, attempts);
+    },
+    reviews,
+    track,
+    toast,
+    now: () => Date.parse(now()),
+  });
+
   let controller: AbortController | null = null;
   const abort = () => controller?.abort();
   const run = (go: (signal: AbortSignal) => Promise<void>) => {
@@ -285,19 +310,32 @@ export function createApp(opts: AppOptions) {
       if (controller === c) controller = null;
     });
   };
-  const deps = (): TurnDeps => ({ provider: provider(), dispatch: store.dispatch, getState: store.getState, newId, now, judged: opts.judged });
+  const deps = (): TurnDeps => ({ provider: provider(), dispatch: store.dispatch, getState: store.getState, newId, now });
+  /** M3 trees (ADR-18): a chat's prompts left waiting (a reload while placing, a failed judge) are placed when it opens. */
+  const resumePlacing = () => {
+    const s = store.getState();
+    const id = s.session.activeConversationId;
+    if (waiting(s.domain.messagesByConv[id] ?? []).length) void schedulePlacing(deps(), id);
+  };
 
-  const showDemo = (empty: boolean) => store.dispatch({ type: 'hydrate', ...demoWorld(empty) });
+  const showDemo = (empty: boolean) => {
+    store.dispatch({ type: 'hydrate', ...demoWorld(empty) });
+    squirrel.reset();
+    reviews.reload();
+  };
 
   /**
    * Switching between demo and live switches the world: live loads the user's chats, scripted shows
    * the demo. Between `arbor` and `own` the world stays: the next message goes to the other models.
    */
   const enter = (choice: ProviderChoice, before: ProviderChoice) => {
+    // Another model: what the squirrel has from the old one goes.
+    squirrel.reset();
     if (isLiveChoice(choice) === isLiveChoice(before)) return;
     abort();
     if (isLiveChoice(choice)) {
       log.start();
+      reviews.reload();
       void live.boot();
     } else {
       live.stop();
@@ -331,11 +369,6 @@ export function createApp(opts: AppOptions) {
     // The open chat is empty already: that is the new chat.
     if (s.domain.messagesByConv[active]?.length === 0) return store.dispatch({ type: 'conversationOpen', id: active });
     store.dispatch({ type: 'conversationNew', conversation: newConversation(newId(), now()) });
-  };
-
-  const classifyDraft = (text: string): Classification => {
-    const pq = store.getState().session.pendingQuiz;
-    return classify(text, { pendingQuiz: isQuizAnswer(provider(), text, pq) ? pq : null });
   };
 
   /**
@@ -375,6 +408,7 @@ export function createApp(opts: AppOptions) {
       show(CHAT);
     }
     if (isLive()) await live.loadMessages(id);
+    resumePlacing();
     const after = store.getState();
     if (!messageId || after.session.activeConversationId !== id || after.session.chatLoad[id]) return;
     if (after.domain.messagesByConv[id]?.some((m) => m.id === messageId)) jumpTo(messageId);
@@ -388,6 +422,12 @@ export function createApp(opts: AppOptions) {
     log,
     track,
     provider,
+    /** Does this prototype give feedback while writing (condition A)? False: no score line, no draft scoring. */
+    liveFeedback,
+    squirrel,
+    reviews,
+    /** The rating of drafts while they are typed; null without live feedback or without a provider that rates. */
+    scoreDraft: () => (liveFeedback ? scoreFnOf(provider()) : null),
     /** Settings → model: the keys, test connection and the endpoints' model lists. */
     keys,
     own,
@@ -396,7 +436,7 @@ export function createApp(opts: AppOptions) {
     start(): () => void {
       if (isLive()) {
         log.start();
-        void live.boot();
+        void live.boot().then(resumePlacing);
       }
       if (!opts.page) return () => {};
       const unwatch = [
@@ -426,6 +466,8 @@ export function createApp(opts: AppOptions) {
         if (a.patch.provider !== before) enter(a.patch.provider, before);
         return;
       }
+      // Another endpoint or model of one's own: the squirrel may try again.
+      if (a.type === 'settings' && a.patch.own) squirrel.reset();
       // A revealed guess may need scoring (live mode); `revealTurn` dispatches the reveal itself.
       if (a.type === 'reveal') return void revealTurn(deps(), a.id, a.guess);
       if (a.type !== 'reset') return store.dispatch(a);
@@ -436,11 +478,12 @@ export function createApp(opts: AppOptions) {
     },
 
     /** Returns the id of the message it sent (undefined: not sent), for the usage log's `compose`. */
-    send(text: string, cls?: Classification, o?: { veil?: boolean; thinking?: ScoreResult }): Id | undefined {
+    send(text: string, o?: Omit<SendInput, 'text'>): Id | undefined {
       const s = store.getState();
       if (isBusy(s.session.turn) || !text.trim()) return;
       if (!s.domain.messagesByConv[s.session.activeConversationId]) return void toast('this chat is still loading');
-      run((signal) => sendTurn(deps(), { text, classification: cls ?? classifyDraft(text), veil: o?.veil, thinking: o?.thinking }, signal));
+      const from = squirrel.originOf(text);
+      run((signal) => sendTurn(deps(), { ...o, text, squirrel: from }, signal));
       // `sendTurn` puts the message into the store before its first await.
       return store.getState().session.turn.userMessageId;
     },
@@ -448,7 +491,6 @@ export function createApp(opts: AppOptions) {
     retry() {
       if (store.getState().session.turn.status === 'error') run((signal) => retryTurn(deps(), signal));
     },
-    classifyDraft,
     jumpTo,
     toast,
     finishOnboarding() {
@@ -520,6 +562,26 @@ export function createApp(opts: AppOptions) {
       const s = store.getState();
       if (typeof s.session.boot === 'object') void live.boot();
       else void live.loadMessages(s.session.activeConversationId);
+    },
+
+    /** The M3 trees (ADR-18): place the active chat's prompts that wait (after a failed judge). */
+    retryPlacing() {
+      void schedulePlacing(deps(), store.getState().session.activeConversationId);
+    },
+
+    /**
+     * The student opened a prompt from a tree, outline or the forest: M3's revisit (it makes the
+     * prompt cheaper to reach and costlier to move from the next prompt on). Not the chat's newest
+     * prompt (that is what they are reading anyway); debounced in the reducer.
+     */
+    revisit(messageId: Id) {
+      const s = store.getState();
+      for (const list of Object.values(s.domain.messagesByConv)) {
+        const placed = list.filter(isPlaced);
+        if (!placed.some((m) => m.id === messageId)) continue;
+        if (placed.at(-1)?.id !== messageId) store.dispatch({ type: 'treeRevisit', messageId, at: now() });
+        return;
+      }
     },
 
     renameChat(title: string) {

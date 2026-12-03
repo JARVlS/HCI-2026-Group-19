@@ -1,13 +1,16 @@
 import { ROLES, type OwnSetup } from '../ai/own/setup';
 import { isLiveChoice } from '../ai/providers';
-import { looksLikeQuizAnswer } from './classify';
-import type { DraftGauge } from './draftScore';
+import type { IdeaKind } from '../ai/schemas/squirrel';
 import type { Id, Message } from './domain';
 import { liveAttempts, treeOfConcept } from './links';
 import { sheetOf, type NavVia, type ViewKind } from './nav';
 import type { TourHow } from './tour';
 import { pct } from './modes';
 import { treeLeaves } from './project';
+import { looksLikeQuizAnswer } from './quiz';
+import type { Rating } from './retention';
+import type { QuizClose, QuizSource, QuizStage } from './squirrel';
+import type { SquirrelOrigin } from './squirrelText';
 import { isScore } from './scores';
 import { findMessage, type Action, type State, type UiState } from './state';
 import type { Mode, ProviderChoice, ScoreKey, Settings, Theme } from './types';
@@ -21,7 +24,7 @@ import type { Mode, ProviderChoice, ScoreKey, Settings, Theme } from './types';
  * labels, command arguments and toasts, each cut to MAX_TEXT characters (its `chars` field keeps
  * the real length, so a cut shows). Never logged: the session token, passwords, the own-model keys
  * (`ai/own/keys.ts`), a full endpoint URL (only its host) and the username (the backend files every
- * event under the user id). `telemetry.ts` adds the envelope (`visit`, `seq`, `design`) and sends
+ * event under the user id). `telemetry.ts` adds the envelope (`visit`, `seq`, `design`, `prototype`) and sends
  * them (`POST /api/events`), in live mode only.
  */
 
@@ -64,7 +67,8 @@ type Role = Message['role'];
 export type UsageEvent =
   /* Derived from the store (`eventsOf`), in every design. */
   | Ev<'session_start', { provider: ProviderChoice; chats: number; trees: number; concepts: number; width: number; height: number; theme: Theme; signedIn: boolean } & Device>
-  | Ev<'turn_sent', { messageId: Id; text: string; chars: number; words: number; mode: Mode | null; confidence: number | null; thinking: number | null; quizAnswer: boolean }>
+  /** `squirrel`: the message is a squirrel idea sent as it was (`unchanged`: not the student's thinking), changed (`edited`), or neither. */
+  | Ev<'turn_sent', { messageId: Id; text: string; chars: number; words: number; mode: Mode | null; confidence: number | null; thinking: number | null; quizAnswer: boolean; squirrel: SquirrelOrigin }>
   /** The first text of a reply arrived: `ms` since its message was sent. */
   | Ev<'reply_first', { messageId: Id; userMessageId: Id; ms: number | null }>
   | Ev<'reply_done', { messageId: Id; userMessageId: Id | null; text: string; chars: number; ms: number | null; model: string | null; stopped: boolean }>
@@ -72,7 +76,7 @@ export type UsageEvent =
   | Ev<'turn_stopped', { userMessageId: Id }>
   | Ev<'retry', { userMessageId: Id }>
   /** `concepts`: the labels the turn was judged on; `reasons`: the analysis's reasons for its label. */
-  | Ev<'analysis_shown', { userMessageId: Id; mode: Mode; shown: Mode | null; judged: number; concepts: string[]; reasons: string[]; newConcepts: number; newConceptLabels: string[]; newTrees: number }>
+  | Ev<'analysis_shown', { userMessageId: Id; mode: Mode | null; shown: Mode | null; judged: number; concepts: string[]; reasons: string[]; newConcepts: number; newConceptLabels: string[]; newTrees: number }>
   | Ev<'analysis_failed', { userMessageId: Id }>
   | Ev<'score', { userMessageId: Id; key: ScoreKey; percent: number | null; label: Mode | null; model: string | null; failed: boolean }>
   | Ev<'relabel', { messageId: Id; from: Mode | null; to: Mode }>
@@ -92,6 +96,17 @@ export type UsageEvent =
   | Ev<'chat_open', { from: Id | null; title: string | null }>
   | Ev<'chat_rename', { title: string; from: string | null }>
   | Ev<'tree_created', { treeId: Id; title: string; splitFrom: Id | null; leaves: number }>
+  /**
+   * The M3 trees (ADR-18): a prompt's place in its chat's tree. `action`: new_tree, branch or
+   * restructure (older prompts moved: `moves`, `moved` their titles), full (no slot left) or skip
+   * (small talk, not a node). `parent`: the title of the prompt it hangs under; `exact`: the
+   * placement is proven optimal; `objective`: M3's J of the new tree.
+   */
+  | Ev<'tree_placed', { messageId: Id; action: string; title: string; slot: string | null; parent: string | null; moves: number; moved: string[]; exact: boolean | null; objective: number | null; root: number | null }>
+  /** The tree judge failed for a prompt (twice); it is tried again before the next prompt is placed. */
+  | Ev<'tree_judge_failed', { messageId: Id; tries: number }>
+  /** The student opened a prompt from a tree (M3's revisit; at most once per 30 s per prompt): its title and the count so far. */
+  | Ev<'tree_revisit', { messageId: Id; title: string; revisits: number }>
   /** Text put into the prompt from elsewhere ("explain it back", the `/` key, the classic nudges). */
   | Ev<'draft_fill', { text: string; chars: number }>
   /** The view scrolled to a message and flashed it (a leaf, the trail, `/why`). */
@@ -117,18 +132,26 @@ export type UsageEvent =
   | Ev<'squirrel_poke', { dizzy: boolean }>
   /** A tip's button after a poke ("quiz me", "skip ahead", …). */
   | Ev<'squirrel_tip', { text: string; action: string }>
-  /** The fast model's rating of a draft landed (not every word the filter rates): the draft as rated. */
+  /** The squirrel's ideas appeared by it (after a quiet while); `model`: who wrote them. */
+  | Ev<'suggest_shown', { count: number; kinds: string[]; labels: string[]; prompts: string[]; model: string | null }>
+  /** An idea was clicked and put into the prompt (never sent); `draftChars`: what the prompt held before. */
+  | Ev<'suggest_click', { index: number; kind: IdeaKind; label: string; prompt: string; draftChars: number }>
+  /** A quiz question appeared. `source`: what brought it up; `round` 2 and up: "another"; `stability`: the leaf's days before. */
+  | Ev<'quiz_shown', { source: QuizSource; round: number; leafId: Id | null; label: string; question: string; model: string | null; stability: number | null }>
+  /** The student graded it: `ms` since it appeared, `revealMs` until the answer was shown, `stability` after. */
+  | Ev<'quiz_answered', { source: QuizSource; round: number; leafId: Id | null; rating: Rating; ms: number; revealMs: number; stability: number | null }>
+  /** Closed without a grade, at `stage`; `how`: esc, the close button, leaving the chat, or another quiz. */
+  | Ev<'quiz_dismissed', { source: QuizSource; round: number; leafId: Id | null; stage: QuizStage; how: QuizClose; ms: number | null }>
+  /** The fast model's rating of a draft landed (prototype A only): the draft as rated. */
   | Ev<'draft_rated', { text: string; percent: number; mode: Mode; model: string | null; chars: number }>
-  /** The score line shows a new number from the word filter (`adjusted`: the model's last rating moved by the words since). No text: it comes with `draft_rated` and `turn_sent`. */
-  | Ev<'filter_rated', { words: number; chars: number; percent: number; mode: Mode; from: Extract<DraftGauge['from'], 'filter' | 'adjusted'>; unsure: boolean }>
   /** A paste into the prompt; `draftChars`: the draft's length before it. */
   | Ev<'draft_paste', { text: string; chars: number; draftChars: number }>
   /** How a sent message was written: `ms` from the draft's first key or paste to send, key presses, of them Backspace/Delete, pastes. */
   | Ev<'compose', { messageId: Id | null; chars: number; ms: number | null; keys: number; deletes: number; pastes: number; pastedChars: number }>
   /** A draft was emptied by hand, not sent (`draftLog.ts`). */
   | Ev<'draft_abandoned', { text: string; chars: number }>
-  /** A hover pop-up in the prompt, after the pointer rested on it: the score line, or an underlined word and the rule behind it. */
-  | Ev<'hint_hover', { which: 'line'; mode: Mode; percent: number; from: DraftGauge['from'] } | { which: 'word'; mode: Mode; word: string; reason: string }>
+  /** The score line's pop-up, after the pointer rested on it. `from`: who rated the draft. */
+  | Ev<'hint_hover', { which: 'line'; mode: Mode; percent: number; from: 'model' | 'demo' }>
   /** The pointer rested on a chat message (as `rest_on_leaf` on a leaf). */
   | Ev<'message_rest', { messageId: Id; role: Role }>
   /** Selected text of the chat was copied; `messageId` and `role` when it lies in one message. */
@@ -187,7 +210,7 @@ export type Click = Located & {
   typed: boolean;
 };
 /** The places that react to the pointer resting on them (`hoverLog.ts`). */
-export type HoverName = 'leaf' | 'message' | 'word' | 'line' | 'tree' | 'diag' | 'squirrel' | 'radial';
+export type HoverName = 'leaf' | 'message' | 'line' | 'tree' | 'diag' | 'squirrel' | 'radial';
 
 /** What `eventsOf` needs besides the state: the time (ms) and, for `session_start`, the screen, the account and the device. */
 export interface EventEnv {
@@ -293,6 +316,7 @@ export function eventsOf(prev: State, next: State, a: Action, env: () => EventEn
           confidence: msg.classification?.confidence ?? null,
           thinking: isScore(thinking) ? pct(thinking.p) : null,
           quizAnswer: looksLikeQuizAnswer(msg.text, prev.session.pendingQuiz),
+          squirrel: a.squirrel ?? null,
         },
       });
       break;
@@ -344,12 +368,12 @@ export function eventsOf(prev: State, next: State, a: Action, env: () => EventEn
         conversationId: patch.conversationId,
         payload: {
           userMessageId: patch.userMessageId,
-          mode: patch.classification.mode,
+          mode: patch.classification?.mode ?? null,
           shown: findMessage(d, patch.userMessageId)?.msg.classification?.mode ?? null,
           judged: patch.attempts.length,
           // From the merged attempts: a concept the merge deduplicated has the id it kept.
           concepts: labelsOf(next, d.attempts.filter((t) => t.messageId === patch.userMessageId && !t.supersededBy).map((t) => t.conceptId)),
-          reasons: patch.classification.reasons.map(cut),
+          reasons: (patch.classification?.reasons ?? []).map(cut),
           newConcepts: fresh.length,
           newConceptLabels: labelsOf(next, fresh),
           newTrees: grownTrees(prev, next).length,
@@ -361,7 +385,7 @@ export function eventsOf(prev: State, next: State, a: Action, env: () => EventEn
       out.push({ type: 'analysis_failed', conversationId: a.conversationId, payload: { userMessageId: a.userMessageId } });
       break;
     case 'score': {
-      if (a.value === 'pending') break;
+      if (a.value === 'pending' || a.value === null) break;
       const found = findMessage(d, a.userMessageId);
       out.push({
         type: 'score',
@@ -403,7 +427,11 @@ export function eventsOf(prev: State, next: State, a: Action, env: () => EventEn
       break;
     }
     case 'paneTree':
-      if (prev.ui.paneTreeId !== next.ui.paneTreeId) out.push({ type: 'pane_tree', payload: { treeId: a.id, title: cutOrNull(d.trees.find((t) => t.id === a.id)?.title) } });
+      if (prev.ui.paneTreeId !== next.ui.paneTreeId) {
+        // An M3 tree's id is `m3:` + its root prompt's id; its title is that prompt's.
+        const m3 = a.id?.startsWith('m3:') ? findMessage(d, a.id.slice(3))?.msg.tree?.title : undefined;
+        out.push({ type: 'pane_tree', payload: { treeId: a.id, title: cutOrNull(m3 ?? d.trees.find((t) => t.id === a.id)?.title) } });
+      }
       break;
     case 'conversationNew':
       out.push({ type: 'chat_new', conversationId: a.conversation.id, payload: NONE });
@@ -425,6 +453,47 @@ export function eventsOf(prev: State, next: State, a: Action, env: () => EventEn
     case 'toast':
       out.push({ type: 'toast', payload: { text: cut(a.text) } });
       break;
+    case 'treePlaced':
+    case 'treeNode': {
+      const found = findMessage(d, a.messageId);
+      const node = found?.msg.tree;
+      if (!found || !node) break;
+      if (a.type === 'treeNode' && node.status === 'failed') {
+        out.push({ type: 'tree_judge_failed', conversationId: found.conversationId, payload: { messageId: a.messageId, tries: node.tries ?? 0 } });
+        break;
+      }
+      if (a.type === 'treeNode' && node.status !== 'full' && node.status !== 'skip') break;
+      const list = d.messagesByConv[found.conversationId];
+      const titleOf = (id: Id) => list.find((m) => m.id === id)?.tree?.title ?? '';
+      const parentSlot = node.slot?.includes('.') ? node.slot.slice(0, node.slot.lastIndexOf('.')) : null;
+      const parent = parentSlot ? (list.find((m) => m.tree?.status === 'placed' && m.tree.slot === parentSlot)?.tree?.title ?? null) : null;
+      out.push({
+        type: 'tree_placed',
+        conversationId: found.conversationId,
+        payload: {
+          messageId: a.messageId,
+          action: a.type === 'treePlaced' ? a.action : node.status,
+          title: cut(node.title ?? ''),
+          slot: node.slot ?? null,
+          parent: parent && cut(parent),
+          moves: a.type === 'treePlaced' ? a.moves.length : 0,
+          moved: a.type === 'treePlaced' ? a.moves.map((m) => cut(titleOf(m.id))) : [],
+          exact: a.type === 'treePlaced' ? a.exact : null,
+          objective: a.type === 'treePlaced' ? Math.round(a.objective * 1000) / 1000 : null,
+          root: node.root ?? null,
+        },
+      });
+      break;
+    }
+    case 'treeRevisit': {
+      const found = findMessage(d, a.messageId);
+      const before = findMessage(prev.domain, a.messageId)?.msg.tree?.revisits ?? 0;
+      const node = found?.msg.tree;
+      if (found && node && (node.revisits ?? 0) > before) {
+        out.push({ type: 'tree_revisit', conversationId: found.conversationId, payload: { messageId: a.messageId, title: cut(node.title ?? ''), revisits: node.revisits ?? 0 } });
+      }
+      break;
+    }
   }
   out.push(...uiEvents(prev.ui, next.ui));
   // Trees the planner grew (a load brings trees too, but none of them is new).

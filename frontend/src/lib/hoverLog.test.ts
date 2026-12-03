@@ -84,13 +84,13 @@ describe('hover durations', () => {
     let t = 0;
     const events: UsageEvent[] = [];
     const clock = new HoverClock({ track: (e) => events.push(e), pointer: () => null, view: () => 'chat', size: () => ({ width: 800, height: 600 }), now: () => t });
-    clock.set('word', '0:4');
+    clock.set('diag', '0:4');
     clock.set('line', 'line');
     t = 1000;
     clock.endAll();
     clock.endAll();
     expect(events.map((e) => e.payload)).toEqual([
-      { name: 'word', id: '0:4', ms: 1000, x: null, y: null, width: 800, height: 600, view: 'chat' },
+      { name: 'diag', id: '0:4', ms: 1000, x: null, y: null, width: 800, height: 600, view: 'chat' },
       { name: 'line', id: 'line', ms: 1000, x: null, y: null, width: 800, height: 600, view: 'chat' },
     ]);
   });

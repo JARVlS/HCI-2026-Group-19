@@ -48,7 +48,8 @@ describe('turn: success', () => {
     const { s } = setup();
     await s.send('I think momentum helps gradient descent');
     const t = types(s);
-    expect(t.filter((x) => x !== 'analysisDone')).toEqual(['user', 'assistantStart', 'stream', 'stream', 'assistantDone']);
+    // (The tree actions of ADR-18 run beside the turn: `lib/m3/placer.test.ts`.)
+    expect(t.filter((x) => x !== 'analysisDone' && !x.startsWith('tree'))).toEqual(['user', 'assistantStart', 'stream', 'stream', 'assistantDone']);
     // The analysis lands once the reply has started, so leaves grow as the answer appears.
     expect(t.indexOf('analysisDone')).toBeGreaterThan(t.indexOf('assistantStart'));
 
@@ -123,14 +124,21 @@ describe('turn: errors and retry', () => {
     expect(s.actions.length).toBe(before);
   });
 
-  it('a failed analysis keeps the linter label', async () => {
+  it('a failed analysis without a score leaves the message unlabelled: no invented label', async () => {
     const { s, fake } = setup();
     fake.failAnalysis = true;
     await s.send('Write me a summary of backpropagation');
     const user = s.messages()[0];
     expect(user.analysis).toBe('failed');
-    expect(user.classification!.mode).toBe('ai');
+    expect(user.classification).toBeUndefined();
     expect(s.state.session.turn.status).toBe('idle');
+  });
+
+  it("a failed analysis keeps the score's label", async () => {
+    const { s, fake } = setup(Object.assign(new FakeProvider(), { score: async () => ({ p: 0 }) }));
+    fake.failAnalysis = true;
+    await s.send('Write me a summary of backpropagation');
+    expect(s.messages()[0]).toMatchObject({ analysis: 'failed', classification: { mode: 'ai' } });
   });
 });
 
@@ -158,7 +166,7 @@ describe('turn: stop', () => {
 
 describe('turn: what the user did meanwhile wins over a late analysis', () => {
   it('a relabel before the analysis lands is kept', async () => {
-    const { s, fake } = setup();
+    const { s, fake } = setup(Object.assign(new FakeProvider(), { score: async () => ({ p: 0.5 }) }));
     fake.onChunk = (i) => {
       if (i === 0) s.deps.dispatch({ type: 'reclassify', id: s.messages()[0].id, mode: 'ai' });
     };

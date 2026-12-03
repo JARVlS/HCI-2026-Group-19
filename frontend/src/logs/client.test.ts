@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, fakeBackend, json } from '../test/backend';
-import { adminGet, EVENTS_PAGE, loadAll, tableCsv, visitEvents, visitsPage } from './client';
+import { adminGet, allVisits, EVENTS_PAGE, loadAll, tableCsv, visitEvents, visitsPage } from './client';
 import type { AdminVisit } from './visit';
 
 afterEach(() => {
@@ -78,6 +78,13 @@ describe('loading a visit page by page', () => {
       `/api/admin/events?visit=v1&userId=u1&limit=${EVENTS_PAGE}&after=c1`,
       `/api/admin/events?visit=v1&userId=u1&limit=${EVENTS_PAGE}&after=c2`,
     ]);
+  });
+
+  it('all visits come in the largest pages, to the last one', async () => {
+    let n = 0;
+    const calls = fakeBackend(() => json(n++ === 0 ? { visits: [visit()], next: 'c1' } : { visits: [visit({ visit: 'v2' })], next: null }));
+    expect((await allVisits('t', () => {})).map((v) => v.visit)).toEqual(['v1', 'v2']);
+    expect(calls.map((c) => c.path)).toEqual(['/api/admin/visits?limit=500', '/api/admin/visits?limit=500&before=c1']);
   });
 
   it('a visit without an id asks for the user events without one (visit=)', async () => {

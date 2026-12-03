@@ -3,8 +3,10 @@ import type { Concept, ConceptAttempt, ConceptEdge, Conversation, Id, ISO, Knowl
 import { slugify } from './graph';
 import { MODE_SCORE } from './modes';
 import { CHAT, stored, type View } from './nav';
+import { treeReducer, type TreeAction } from './m3/reduce';
 import { HeuristicPlanner, runPlanner } from './planner';
 import { scoredAttempt, scoredAttempts, scoredLabel } from './scores';
+import type { SquirrelOrigin } from './squirrelText';
 import type { Classification, ScoreKey, ScoreState, Settings } from './types';
 
 /**
@@ -55,7 +57,8 @@ export interface UiState {
   /** The screen (ADR-13). A chat view means the active chat; `app.navigate()` changes it, never a design directly. */
   view: View;
   /** Text pushed into the composer from elsewhere (nudges, "explain it back"…). */
-  draft: { text: string; nonce: number };
+  /** `keep`: join the text to what the prompt holds instead of replacing it (`mergeDraft`). */
+  draft: { text: string; nonce: number; keep?: boolean };
   highlight: string[];
   /** What the composer is showing right now, so the mascot can react while you type. */
   composer: { lens: Mode | null; nudge: boolean };
@@ -77,7 +80,8 @@ export interface State {
 export interface AnalysisPatch {
   conversationId: Id;
   userMessageId: Id;
-  classification: Classification;
+  /** The analysis's label; absent when it has none (the demo, for a message its fixture does not rate). */
+  classification?: Classification;
   created: Concept[];
   attempts: ConceptAttempt[];
   subjectId?: Id;
@@ -94,7 +98,8 @@ export type Action =
   | { type: 'conversationNew'; conversation: Conversation }
   | { type: 'conversationOpen'; id: Id }
   | { type: 'conversationTitle'; id: Id; title: string; at: ISO }
-  | { type: 'user'; msg: Message }
+  /** `squirrel`: whether the message is a squirrel idea, for the usage log only. */
+  | { type: 'user'; msg: Message; squirrel?: SquirrelOrigin }
   | { type: 'retryStart'; conversationId: Id; userMessageId: Id }
   | { type: 'assistantStart'; msg: Message; userMessageId: Id }
   | { type: 'stream'; conversationId: Id; id: Id; text: string }
@@ -103,8 +108,8 @@ export type Action =
   | { type: 'turnStopped'; conversationId: Id; userMessageId: Id }
   | { type: 'analysisDone'; patch: AnalysisPatch }
   | { type: 'analysisFailed'; conversationId: Id; userMessageId: Id }
-  /** A fast score of a user message started, failed or landed (live mode). */
-  | { type: 'score'; userMessageId: Id; key: ScoreKey; value: ScoreState }
+  /** A fast score of a user message started, failed or landed; null: there is no score for it after all. */
+  | { type: 'score'; userMessageId: Id; key: ScoreKey; value: ScoreState | null }
   | { type: 'reclassify'; id: Id; mode: Mode }
   | { type: 'reveal'; id: Id; guess: string }
   | { type: 'settings'; patch: Partial<Settings> }
@@ -112,12 +117,14 @@ export type Action =
   /** Only `app.navigate()` dispatches this (ADR-13). */
   | { type: 'view'; view: View }
   | { type: 'paneTree'; id: Id | null }
-  | { type: 'draft'; text: string }
+  | { type: 'draft'; text: string; keep?: boolean }
   | { type: 'highlight'; ids: string[] }
   | { type: 'composer'; lens: Mode | null; nudge: boolean }
   | { type: 'flash'; id: string }
   | { type: 'onboarding'; open: boolean }
-  | { type: 'toast'; text: string };
+  | { type: 'toast'; text: string }
+  /** The M3 trees (ADR-18, `m3/reduce.ts`). */
+  | TreeAction;
 
 export const isBusy = (t: TurnState) => t.status === 'thinking' || t.status === 'streaming';
 
@@ -189,13 +196,13 @@ function applyAnalysis(d: DomainState, p: AnalysisPatch): DomainState {
 
   // What the user did while the analysis was on its way wins over it. A scored message (live)
   // takes its numbers from the fast scores, which may have landed first (`scores.ts`).
-  let classification = p.classification;
+  let classification = p.classification ?? user.classification;
   let adjust: ((a: ConceptAttempt) => ConceptAttempt) | null = null;
   if (user.classification?.overridden) {
     const mode = user.classification.mode;
-    classification = { ...p.classification, mode, overridden: true };
+    classification = { ...(p.classification ?? user.classification), mode, overridden: true };
     adjust = (a) => ({ ...a, mode, independence: MODE_SCORE[mode], source: 'override' });
-  } else if (!user.scores && reply?.guess && p.classification.mode === 'ai') {
+  } else if (!user.scores && reply?.guess && p.classification?.mode === 'ai') {
     classification = { ...p.classification, mode: 'together', reasons: [...p.classification.reasons, REVEAL_REASON] };
     adjust = (a) => (a.mode === 'ai' ? { ...a, mode: 'together', independence: MODE_SCORE.together, source: 'reveal', reasons: [...a.reasons, REVEAL_REASON] } : a);
   }
@@ -276,15 +283,24 @@ function domainReducer(d: DomainState, a: Action): DomainState {
         : d;
     case 'analysisDone':
       return applyAnalysis(d, a.patch);
+    case 'treeNode':
+    case 'treePlaced':
+    case 'treeRevisit':
+      return treeReducer(d, a);
     case 'analysisFailed':
       return mapMessages(d, a.conversationId, (m) => (m.id === a.userMessageId ? { ...m, analysis: 'failed' } : m));
     case 'score': {
       const found = findMessage(d, a.userMessageId);
       if (!found) return d;
-      const scores = { ...found.msg.scores, [a.key]: a.value };
-      const next = mapMessages(d, found.conversationId, (m) =>
-        m.id === a.userMessageId ? { ...m, scores, classification: m.classification && scoredLabel(m.classification, scores) } : m,
-      );
+      const scores = { ...found.msg.scores };
+      if (a.value === null) delete scores[a.key];
+      else scores[a.key] = a.value;
+      const next = mapMessages(d, found.conversationId, (m) => {
+        if (m.id !== a.userMessageId) return m;
+        const { scores: _, classification: c, ...rest } = m;
+        const classification = scoredLabel(c, scores);
+        return { ...rest, ...(classification && { classification }), ...(Object.keys(scores).length > 0 && { scores }) };
+      });
       return { ...next, attempts: scoredAttempts(next.attempts, a.userMessageId, scores) };
     }
     case 'reclassify': {
@@ -377,7 +393,7 @@ function uiReducer(u: UiState, a: Action): UiState {
     case 'paneTree':
       return { ...u, paneTreeId: a.id };
     case 'draft':
-      return { ...u, draft: { text: a.text, nonce: u.draft.nonce + 1 } };
+      return { ...u, draft: { text: a.text, nonce: u.draft.nonce + 1, ...(a.keep && { keep: true }) } };
     case 'highlight':
       return { ...u, highlight: a.ids };
     case 'composer':

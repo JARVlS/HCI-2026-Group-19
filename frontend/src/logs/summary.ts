@@ -19,12 +19,12 @@ export interface Summary {
   texts: Text[];
 }
 
-/** Each member of a union payload made Partial on its own (`hint_hover` has two shapes). */
+/** Each member of a union payload made Partial on its own. */
 type Loose<P> = P extends unknown ? Partial<P> : never;
 type PayloadOf<T extends EventType> = Loose<Extract<UsageEvent, { type: T }>['payload']>;
 
 /** The envelope every payload carries (`telemetry.ts`, the backend's conversationId): shown in the header and the raw json, not in a line. */
-const ENVELOPE = new Set(['visit', 'seq', 'design', 'conversationId']);
+const ENVELOPE = new Set(['visit', 'seq', 'design', 'prototype', 'conversationId']);
 
 const isText = (x: unknown): x is string => typeof x === 'string' && x !== '';
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -52,7 +52,7 @@ const none = () => s('');
 const DESCRIBE: { [T in EventType]: (p: PayloadOf<T>) => Summary } = {
   session_start: (p) =>
     s(join(p.provider, count(p.chats, 'chat'), count(p.trees, 'tree'), count(p.concepts, 'concept'), size(p.width, p.height), p.theme, p.signedIn === true ? 'signed in' : p.signedIn === false ? 'guest' : null)),
-  turn_sent: (p) => s(join(p.mode, pct(p.thinking, 'thinking '), count(p.words, 'word'), count(p.chars, 'char'), yes(p.quizAnswer, 'quiz answer')), ['message', p.text]),
+  turn_sent: (p) => s(join(p.mode, pct(p.thinking, 'thinking '), count(p.words, 'word'), count(p.chars, 'char'), yes(p.quizAnswer, 'quiz answer'), p.squirrel && `squirrel idea ${word(p.squirrel)}`), ['message', p.text]),
   reply_first: (p) => s(join(secs(p.ms, 'after '))),
   reply_done: (p) => s(join(secs(p.ms, 'after '), p.model, count(p.chars, 'char'), yes(p.stopped, 'stopped')), ['reply', p.text]),
   turn_error: (p) => s(join(p.error)),
@@ -82,6 +82,19 @@ const DESCRIBE: { [T in EventType]: (p: PayloadOf<T>) => Summary } = {
   chat_open: (p) => s(join(quote(p.title))),
   chat_rename: (p) => s(`${quote(p.from) ?? '(no title)'} → ${quote(p.title) ?? '?'}`),
   tree_created: (p) => s(join(quote(p.title), count(p.leaves, 'leaf', 'leaves'), p.splitFrom && `split from ${word(p.splitFrom)}`)),
+  tree_placed: (p) =>
+    s(
+      join(
+        p.action,
+        quote(p.title),
+        p.parent ? `under ${quote(p.parent)}` : null,
+        p.slot,
+        isNum(p.moves) && p.moves > 0 ? `moved ${labels(p.moved) ?? count(p.moves, 'prompt')}` : null,
+        p.exact === false ? 'not proven optimal' : null,
+      ),
+    ),
+  tree_judge_failed: (p) => s(join(count(p.tries, 'try', 'tries'))),
+  tree_revisit: (p) => s(join(quote(p.title), count(p.revisits, 'revisit'))),
   draft_fill: (p) => s(join(count(p.chars, 'char')), ['text', p.text]),
   message_jump: (p) => s(join(p.messageId)),
   toast: (p) => s(join(quote(p.text))),
@@ -98,13 +111,21 @@ const DESCRIBE: { [T in EventType]: (p: PayloadOf<T>) => Summary } = {
   command: (p) => s(isText(p.name) ? `/${p.name}${isText(p.arg) ? ` ${p.arg}` : ''}` : ''),
   squirrel_poke: (p) => s(join(yes(p.dizzy, 'dizzy'))),
   squirrel_tip: (p) => s(join(quote(p.text), p.action && `→ ${word(p.action)}`)),
+  suggest_shown: (p) => s(join(count(p.count, 'idea'), p.model), ['ideas', Array.isArray(p.prompts) ? p.prompts.map((x, i) => `${word(Array.isArray(p.kinds) ? p.kinds[i] : null)}: ${word(x)}`).join('\n') : null]),
+  suggest_click: (p) => s(join(p.kind, quote(p.label), isNum(p.draftChars) && p.draftChars > 0 ? `into a draft of ${p.draftChars}` : null), ['idea', p.prompt]),
+  quiz_shown: (p) => s(join(p.source && `by ${word(p.source)}`, quote(p.label), isNum(p.round) && p.round > 1 ? `round ${p.round}` : null, p.model), ['question', p.question]),
+  quiz_answered: (p) => s(join(p.rating, p.source && `by ${word(p.source)}`, secs(p.ms, 'after '), secs(p.revealMs, 'answer shown after '), isNum(p.stability) ? `now ${p.stability} days` : null)),
+  quiz_dismissed: (p) => s(join(p.how, p.stage && `at ${word(p.stage)}`, p.source && `by ${word(p.source)}`, secs(p.ms, 'after '))),
   draft_rated: (p) => s(join(pct(p.percent), p.mode, p.model, count(p.chars, 'char')), ['draft', p.text]),
-  filter_rated: (p) => s(join(pct(p.percent), p.mode, count(p.words, 'word'), p.from, yes(p.unsure, 'unsure'))),
   draft_paste: (p) => s(join(count(p.chars, 'char'), isNum(p.draftChars) ? `into a draft of ${p.draftChars}` : null), ['pasted', p.text]),
   compose: (p) =>
     s(join(secs(p.ms, 'written in '), count(p.keys, 'key'), count(p.deletes, 'delete'), count(p.pastes, 'paste'), isNum(p.pastedChars) && p.pastedChars > 0 ? `${p.pastedChars} chars pasted` : null)),
   draft_abandoned: (p) => s(join(count(p.chars, 'char')), ['draft', p.text]),
-  hint_hover: (p) => (p.which === 'word' ? s(join(quote(p.word), p.mode, p.reason)) : p.which === 'line' ? s(join('score line', p.mode, pct(p.percent), p.from)) : none()),
+  // Logged before 3 Dec 2026: also the pop-up of an underlined word (`which: 'word'`).
+  hint_hover: (p) => {
+    const old = p as { word?: unknown; reason?: unknown };
+    return p.which === 'line' ? s(join('score line', p.mode, pct(p.percent), p.from)) : s(join(quote(old.word), p.mode, old.reason));
+  },
   message_rest: (p) => s(join(p.role, p.messageId)),
   transcript_copy: (p) => s(join(p.role && `from ${word(p.role)}`, count(p.chars, 'char')), ['copied', p.text]),
   shortcut: (p) => s(join(p.key, p.where && `in ${word(p.where)}`)),

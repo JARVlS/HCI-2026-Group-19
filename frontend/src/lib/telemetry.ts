@@ -1,3 +1,4 @@
+import type { ConditionId } from '../study/conditions';
 import type { Id, ISO } from './domain';
 import type { UsageEvent } from './events';
 import { fnv1a } from './retention';
@@ -7,7 +8,8 @@ import type { Design } from './types';
 /**
  * The usage log (IMPLEMENTATION_PLAN.md M6, "Event log"; backend/docs/api.md `POST /api/events`).
  * An event from the catalogue (`events.ts`) gets an id, the client time and the envelope (`visit`:
- * this page load, `seq`: its place in the visit, `design`), waits in a queue mirrored in
+ * this page load, `seq`: its place in the visit, `design`, `prototype`: the study's `live` or
+ * `nolive`), waits in a queue mirrored in
  * localStorage, so a reload loses nothing, and goes out in batches a few seconds after the first
  * one waiting, and with `keepalive` when the page is hidden or closed. Live mode only: the app
  * starts and stops sending as it does `SyncQueue`, and records nothing in the demo.
@@ -59,14 +61,20 @@ interface Mirror {
 /** Tells users apart without keeping a copy of their token. */
 export const fingerprint = (token: string | null) => (token ? fnv1a(token).toString(36) : null);
 
+interface Context {
+  design: Design;
+  conversationId: Id;
+  prototype: ConditionId;
+}
+
 export interface EventLogOptions {
   send: (body: EventsBody, opts: { keepalive: boolean }) => Promise<unknown>;
   /** Where the queue is mirrored (localStorage); null keeps it in memory only. */
   storage: KeyValue | null;
   /** Who this browser is signed in as now (`fingerprint` of the session token); null before its first session. */
   owner: () => string | null;
-  /** Read at every event: the design in use and the open chat. */
-  context: () => { design: Design; conversationId: Id };
+  /** Read at every event: the design in use, the open chat and the study's prototype. */
+  context: () => Context;
   /** Events were refused: say so where the user sees it (called once per visit). */
   onReject: (message: string) => void;
   now?: () => ISO;
@@ -111,15 +119,15 @@ export class EventLog {
   /** Queue one event. Never throws: logging must never break the app. */
   record(e: UsageEvent) {
     try {
-      const { design, conversationId } = this.opts.context();
-      this.queue.push(this.wire(e, design, e.conversationId ?? conversationId));
+      const context = this.opts.context();
+      this.queue.push(this.wire(e, context, e.conversationId ?? context.conversationId));
       // Past a cap, make room for a while (a tenth more), so a full queue does not log a drop with every event.
       const cap = this.opts.cap ?? CAP;
-      if (this.queue.length > cap) this.drop(this.queue.length - cap + Math.ceil(cap / 10), design);
+      if (this.queue.length > cap) this.drop(this.queue.length - cap + Math.ceil(cap / 10), context);
       const maxBytes = this.opts.maxBytes ?? MIRROR_BYTES;
       let json = this.json();
       if (json.length > maxBytes) {
-        this.drop(this.oldest(json.length - maxBytes + Math.ceil(maxBytes / 10)), design);
+        this.drop(this.oldest(json.length - maxBytes + Math.ceil(maxBytes / 10)), context);
         json = this.json();
       }
       this.write(json);
@@ -163,21 +171,21 @@ export class EventLog {
     return (this.opts.newId ?? (() => crypto.randomUUID()))();
   }
 
-  private wire(e: UsageEvent, design: Design, conversationId: Id | undefined): WireEvent {
+  private wire(e: UsageEvent, { design, prototype }: Context, conversationId: Id | undefined): WireEvent {
     return {
       id: this.id(),
       type: e.type,
-      payload: { ...e.payload, visit: this.visit, seq: ++this.seq, design },
+      payload: { ...e.payload, visit: this.visit, seq: ++this.seq, design, prototype },
       clientTs: (this.opts.now ?? (() => new Date().toISOString()))(),
       ...(conversationId ? { conversationId } : {}),
     };
   }
 
   /** Drop the `count` oldest events, and say so in the data (`events_dropped`) and the console. */
-  private drop(count: number, design: Design) {
+  private drop(count: number, context: Context) {
     this.queue.splice(0, count);
     console.warn(`[arbor events] the queue is full: the ${count} oldest events were dropped`);
-    this.queue.push(this.wire({ type: 'events_dropped', payload: { count } }, design, undefined));
+    this.queue.push(this.wire({ type: 'events_dropped', payload: { count } }, context, undefined));
   }
 
   /** How many of the oldest events take at least `chars` characters of the mirror. */

@@ -14,6 +14,8 @@ export const keepToken = (token: string) => sessionStorage.setItem(TOKEN_KEY, to
 export const forgetToken = () => sessionStorage.removeItem(TOKEN_KEY);
 
 export const VISITS_PAGE = 100;
+/** The most the visits route gives. */
+export const VISITS_MAX = 500;
 /** The most the route gives: every page reads the whole events table (no index), so fewer pages are cheaper. */
 export const EVENTS_PAGE = 1000;
 /** The tables of `GET /api/admin/export` offered as downloads. */
@@ -60,10 +62,15 @@ export async function loadAll<T>(page: (cursor: string | null) => Promise<Page<T
   return all;
 }
 
-export async function visitsPage(token: string, before: string | null, signal?: AbortSignal): Promise<Page<AdminVisit>> {
-  const res = await adminGet(`/api/admin/visits?${query({ limit: VISITS_PAGE, before })}`, token, signal);
+export async function visitsPage(token: string, before: string | null, signal?: AbortSignal, limit = VISITS_PAGE): Promise<Page<AdminVisit>> {
+  const res = await adminGet(`/api/admin/visits?${query({ limit, before })}`, token, signal);
   const { visits, next } = (await res.json()) as { visits: AdminVisit[]; next: string | null };
   return { items: visits, next };
+}
+
+/** Every visit, in the largest pages the route gives (each page reads the whole events table). */
+export function allVisits(token: string, onCount: (n: number) => void, signal?: AbortSignal): Promise<AdminVisit[]> {
+  return loadAll((before) => visitsPage(token, before, signal, VISITS_MAX), onCount);
 }
 
 /** All events of one visit (`visit=` empty: the user's events without a visit). */

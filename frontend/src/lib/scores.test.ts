@@ -80,7 +80,9 @@ const SUMMARY = 'Write me a summary of how vaccines work';
 const CLAIM = 'I think a vaccine shows the body a harmless copy of the germ';
 
 function live(fake = new Scoring()) {
+  // No wait for the thinking score before the chat request: these tests answer the scores late, by hand.
   const s = testStore({ fresh: true, provider: fake });
+  s.deps.sendWaitMs = 0;
   return { fake, s, user: () => s.messages()[0], reply: () => s.messages()[1] };
 }
 
@@ -110,7 +112,7 @@ describe('turn with a scoring provider: the thinking score', () => {
     const sent = t.s.send(SUMMARY);
     expect(t.user().scores).toEqual({ thinking: 'pending' });
     await tick();
-    expect(t.fake.calls.map((c) => c.input)).toEqual([{ question: 'thinking', text: SUMMARY, recent: [] }]);
+    expect(t.fake.calls.map((c) => c.input)).toEqual([{ question: 'thinking', text: SUMMARY, previous: null }]);
     if (order === 'score first') {
       t.fake.call('thinking', SUMMARY).resolve({ p: 0.8, model: 'fast' });
       await tick();
@@ -154,7 +156,7 @@ describe('turn with a scoring provider: the thinking score', () => {
     expect(a.fake.calls).toHaveLength(1);
   });
 
-  it('earlier turns go along as context', async () => {
+  it("the tutor's last reply goes along as context", async () => {
     const { s, fake } = live();
     fake.analysis.resolve({ ...ANALYSIS, concepts: [] });
     const first = s.send(SUMMARY);
@@ -166,10 +168,7 @@ describe('turn with a scoring provider: the thinking score', () => {
     expect(fake.calls[1].input).toEqual({
       question: 'thinking',
       text: 'And why do some need a booster?',
-      recent: [
-        { role: 'user', text: SUMMARY },
-        { role: 'assistant', text: 'Vaccines show the body a harmless copy.' },
-      ],
+      previous: 'Vaccines show the body a harmless copy.',
     });
     fake.calls[1].answer.resolve({ p: 0.5 });
     await second;
@@ -180,6 +179,9 @@ describe('turn with a scoring provider: the thinking score', () => {
     const sent = s.send(SUMMARY);
     await tick();
     fake.call('thinking', SUMMARY).reject(new ProviderError('The model did not answer with an option.', 'invalid_output'));
+    await tick();
+    // Asked once more; that one fails too.
+    fake.calls[1].answer.reject(new ProviderError('The model did not answer with an option.', 'invalid_output'));
     fake.analysis.resolve(ANALYSIS);
     await sent;
     expect(user()).toMatchObject({ scores: { thinking: 'failed' }, analysis: 'done', classification: { mode: 'ai' } });
@@ -282,7 +284,7 @@ describe('turn with a scoring provider: predict → reveal', () => {
       expect(t.fake.calls.map((c) => c.input.question)).toEqual(['thinking']);
     };
     const sent = t.s.send(SUMMARY, { veil: true });
-    await tick();
+    // In before the tutor is asked, so the veil goes by it.
     t.fake.call('thinking', SUMMARY).resolve({ p: thinking });
     if (!during) {
       await tick();
@@ -312,16 +314,16 @@ describe('turn with a scoring provider: predict → reveal', () => {
   });
 
   it('a reveal after the reply ended scores at once; a guess never lowers the percent; a wrong guess shows a low "right"', async () => {
-    const t = await veiled(0.6, 'it is about the blood sugar');
+    const t = await veiled(0.15, 'it is about the blood sugar');
     expect(t.fake.calls).toHaveLength(3);
-    t.fake.call('guess', 'it is about the blood sugar').resolve({ p: 0.4 });
+    t.fake.call('guess', 'it is about the blood sugar').resolve({ p: 0.1 });
     t.fake.call('correct', 'it is about the blood sugar').resolve({ p: 0.05 });
     await Promise.all([t.sent, t.revealed()]);
     expect(numbers(t.s.state.domain.attempts)).toEqual([
-      ['together', 0.6, 0.05, 'reveal'],
-      ['together', 0.6, 0.05, 'reveal'],
+      ['ai', 0.15, 0.05, 'reveal'],
+      ['ai', 0.15, 0.05, 'reveal'],
     ]);
-    expect(scoreView(t.user().scores)).toEqual({ thought: 0.6, byGuess: false, guess: 0.4, right: 0.05 });
+    expect(scoreView(t.user().scores)).toEqual({ thought: 0.15, byGuess: false, guess: 0.1, right: 0.05 });
   });
 
   it('a stopped reply: the guess is scored for thinking along, but there is no "right"', async () => {
@@ -330,11 +332,11 @@ describe('turn with a scoring provider: predict → reveal', () => {
     const c = new AbortController();
     t.fake.onChunk = (i) => i === 0 && c.abort();
     const sent = t.s.send(SUMMARY, { veil: true, signal: c.signal });
+    t.fake.call('thinking', SUMMARY).resolve({ p: 0.1 });
     await tick();
     expect(t.reply()).toMatchObject({ stopped: true, veiled: true });
     const revealed = t.s.reveal(t.reply().id, 'memory cells');
     expect(t.fake.calls.map((x) => x.input.question)).toEqual(['thinking', 'guess']);
-    t.fake.call('thinking', SUMMARY).resolve({ p: 0.1 });
     t.fake.call('guess', 'memory cells').resolve({ p: 0.7 });
     await Promise.all([sent, revealed]);
     expect(numbers(t.s.state.domain.attempts)).toEqual([
@@ -352,7 +354,7 @@ describe('turn with a scoring provider: predict → reveal', () => {
     expect(t.user().classification!.mode).toBe('ai');
   });
 
-  it('without a scoring provider the old rule stays: any guess makes it "together"', async () => {
+  it('the demo: its fixture counts any guess as thinking together', async () => {
     const s = testStore();
     await s.send('Write me a summary of backpropagation for my exam', { veil: true });
     await s.reveal(s.messages().at(-1)!.id, 'chain rule backwards');
@@ -360,7 +362,7 @@ describe('turn with a scoring provider: predict → reveal', () => {
   });
 });
 
-describe('the rules on their own', () => {
+describe('the score rules on their own', () => {
   const attempt: ConceptAttempt = {
     id: 'a',
     conversationId: 'c',

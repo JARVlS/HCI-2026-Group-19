@@ -1,5 +1,7 @@
 import type { Id, Mode, ProviderKind } from '../lib/domain';
-import type { Classification, NudgeLevel } from '../lib/types';
+import type { NudgeLevel } from '../lib/types';
+import type { QuizCard, Suggestions } from './schemas/squirrel';
+import type { TreeJudgement } from './schemas/tree';
 import type { TurnAnalysis } from './schemas/turnAnalysis';
 
 /**
@@ -15,7 +17,7 @@ export interface Provider {
   label: string;
   /** Stream an assistant reply. Resolves when the reply is complete; rejects on error or abort. */
   chat(req: ChatRequest, onDelta: (text: string) => void, signal: AbortSignal): Promise<ChatResult>;
-  /** Structured output for one task (M1: `analyze`; M3/M4 add `tree` and `quiz`). */
+  /** Structured output for one task: `analyze` (M1), `tree` (ADR-18), the squirrel's `suggest` and `quiz`. */
   json<K extends JsonTask>(task: K, input: JsonTasks[K]['input'], signal: AbortSignal): Promise<JsonTasks[K]['output']>;
   /**
    * A rating by a fast model, G-Eval style: the model answers with one digit of a scale, and the
@@ -35,8 +37,8 @@ export interface Provider {
 
 /** What the assistant knows about the turn besides the transcript. */
 export interface TurnContext {
-  /** The linter's label for the prompt (who is thinking). Steers the tutor's reply. */
-  mode: Mode;
+  /** The judge's label for the prompt (who is thinking). Steers the tutor's reply. null: not judged. */
+  mode: Mode | null;
   /** Concept id if the assistant just asked a quiz question. */
   pendingQuiz: Id | null;
   /** Concepts this chat has touched so far, with how much of the thinking was the user's (0..1). */
@@ -68,8 +70,6 @@ export interface AnalyzeInput {
   conversationId: Id;
   /** The user message being judged. */
   text: string;
-  /** What the linter said while the user typed (shown until the analysis lands). */
-  linter: Classification;
   /** Recent turns for context, oldest first, excluding the message being judged. */
   recent: { role: 'user' | 'assistant'; text: string }[];
   context: TurnContext;
@@ -79,14 +79,45 @@ export interface AnalyzeInput {
   subjectId: Id | null;
 }
 
+/** The squirrel's ideas: the last few messages of the chat, never the draft. */
+export interface SuggestInput {
+  recent: { role: 'user' | 'assistant'; text: string }[];
+}
+
+/** One recall question about one leaf, or about a topic the student named. */
+export interface QuizInput {
+  /** null: a topic that is not on a tree. */
+  leafId: Id | null;
+  label: string;
+  /** The tree the leaf is on. */
+  topic: string | null;
+  /** The exchange that grew the leaf, when its messages are loaded; else none. */
+  context: { role: 'user' | 'assistant'; text: string }[];
+}
+
+/** Input of the `tree` task (ADR-18): name a new prompt and score its fit next to the chat's prompts. */
+export interface TreeJudgeInput {
+  conversationId: Id;
+  /** The new prompt. */
+  prompt: { id: Id; text: string };
+  /** The end of the tutor's reply right before the new prompt (a "why?" needs it), or null. */
+  before: string | null;
+  /** The prompts already in the chat's tree: id, title, text. */
+  nodes: { id: Id; title: string; text: string }[];
+}
+
 export interface JsonTasks {
   analyze: { input: AnalyzeInput; output: TurnAnalysis };
+  /** Both go to the backend as task `quiz` (a weak model; prompts in `prompts/squirrel.ts`). */
+  suggest: { input: SuggestInput; output: Suggestions };
+  quiz: { input: QuizInput; output: QuizCard };
+  tree: { input: TreeJudgeInput; output: TreeJudgement };
 }
 
 /** The questions `score` answers. */
 export type ScoreInput =
-  /** How much of the thinking in `text` is the student's own? `recent`: earlier turns, oldest first, as context. */
-  | { question: 'thinking'; text: string; recent: { role: 'user' | 'assistant'; text: string }[] }
+  /** How much of the thinking in `text` is the student's own? `previous`: the tutor's last reply, the only context. */
+  | { question: 'thinking'; text: string; previous: string | null }
   /** The same for a `guess` typed at predict → reveal before reading the answer to `prompt`. */
   | { question: 'guess'; prompt: string; guess: string }
   /** Is the student's `statement` right, judged against `reference` (the tutor's answer)? */
@@ -97,8 +128,8 @@ export interface ScoreResult {
   p: number;
   model?: string;
   /**
-   * Each option of the scale and its probability (summing to 1), before they are weighed into `p`.
-   * The live word filter learns from it (`liveFilter.ts`); it is never stored with a message.
+   * Each option of the scale and its probability (summing to 1), before they are weighed into `p`:
+   * how sure the judge was. Not used by the app yet, and never stored with a message.
    */
   distribution?: Record<string, number>;
 }
@@ -119,7 +150,9 @@ export type ProviderErrorCode =
   | 'auth'
   | 'model'
   | 'rate_limited'
-  | 'no_scores';
+  | 'no_scores'
+  /** `score` has no judgement for this input (the scripted demo's fixture): not a failure. */
+  | 'unrated';
 
 export class ProviderError extends Error {
   constructor(

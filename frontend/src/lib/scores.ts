@@ -53,9 +53,12 @@ export function scoredAttempts(attempts: ConceptAttempt[], messageId: string, s:
 /**
  * The message's label: the thresholds on its thinking score, raised by a revealed guess. Without
  * a thinking score (still on its way, or failed) a guess can only raise the label it has. A user
- * relabel always wins.
+ * relabel always wins. A message without a label gets one from its thinking score, and none before.
  */
-export function scoredLabel(c: Classification, s: MessageScores): Classification {
+export function scoredLabel(c: Classification, s: MessageScores): Classification;
+export function scoredLabel(c: Classification | undefined, s: MessageScores): Classification | undefined;
+export function scoredLabel(c: Classification | undefined, s: MessageScores): Classification | undefined {
+  if (!c) return isScore(s.thinking) ? { mode: thinkingMode(Math.max(s.thinking.p, isScore(s.guess) ? s.guess.p : 0)), reasons: [] } : undefined;
   if (c.overridden) return c;
   const guess = isScore(s.guess) ? s.guess.p : null;
   let mode = c.mode;

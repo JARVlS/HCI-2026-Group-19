@@ -27,7 +27,6 @@ const chatReq: ChatRequest = {
 const analyzeInput: AnalyzeInput = {
   conversationId: 'c',
   text: 'Why is the sky blue?',
-  linter: { mode: 'together', confidence: 0.6, reasons: [] },
   recent: [],
   context: chatReq.context,
   graph: [{ id: 'phys', label: 'Physics', kind: 'subject', parentId: null }],
@@ -175,7 +174,7 @@ describe('arbor provider: score', () => {
   /** The backend's answer: each option's share, summing to 1. Default: mostly "4" (much) on the 5-step scale. */
   const scored = (p: Partial<{ probabilities: Record<string, number>; model: string }> = {}) =>
     json({ probabilities: { '1': 0, '2': 0, '3': 0.2, '4': 0.6, '5': 0.2 }, mass: 0.99, usage: { inputTokens: 212, outputTokens: 1 }, model: 'zai.glm-4.7', ...p });
-  const think = { question: 'thinking' as const, text: 'I think the seasons come from the distance to the sun', recent: [] };
+  const think = { question: 'thinking' as const, text: 'I think the seasons come from the distance to the sun', previous: null };
 
   it('asks for a rating on the 5-step scale and returns the weighted sum', async () => {
     const calls = fakeBackend(() => scored());
@@ -250,7 +249,9 @@ describe('arbor provider in a turn', () => {
         ? json({ probabilities: { '1': 0, '2': 0.4, '3': 0.6, '4': 0, '5': 0 }, mass: 0.98, usage: {}, model: 'fast-test' })
         : body!.task === 'chat'
           ? sse([event('delta', { text: 'Short ' }), event('delta', { text: 'answer.' }), done])
-          : json({ output: { ...answer, subject: { existingId: null, newLabel: 'Physics of light' } }, usage: {}, model: 'claude-test', truncated: false }),
+          : body!.task === 'tree'
+            ? json({ output: { node: true, title: 'Blue sky', rootFit: 5, asChildOf: [], asParentOf: [] }, usage: {}, model: 'claude-test', truncated: false })
+            : json({ output: { ...answer, subject: { existingId: null, newLabel: 'Physics of light' } }, usage: {}, model: 'claude-test', truncated: false }),
     );
     const s = testStore({ fresh: true, provider: provider() });
     expect(s.messages()).toEqual([]);
@@ -259,8 +260,10 @@ describe('arbor provider in a turn', () => {
     const [user, reply] = s.messages();
     expect(reply).toMatchObject({ text: 'Short answer.', model: 'claude-test', provider: 'arbor', streaming: false });
     expect(user).toMatchObject({ analysis: 'done', classification: { mode: 'together', reasons: ['Asks why something happens'] } });
-    // Three calls per ungraded turn: the reply, the analysis and the fast "thought along" score.
-    expect(calls.map((c) => c.path).sort()).toEqual(['/api/ai/complete', '/api/ai/complete', '/api/ai/score']);
+    // Four calls per ungraded turn: the reply, the analysis, the tree judge and the fast "thought along" score.
+    expect(calls.map((c) => c.path).sort()).toEqual(['/api/ai/complete', '/api/ai/complete', '/api/ai/complete', '/api/ai/score']);
+    expect(calls.filter((c) => c.body!.task === 'tree')).toHaveLength(1);
+    expect(user.tree).toMatchObject({ status: 'placed', slot: 'S1', title: 'Blue sky' });
     expect(user.scores).toEqual({ thinking: { p: 0.4, model: 'fast-test' } }); // 0.4 × 25 % + 0.6 × 50 %
     expect(s.state.domain.attempts.map((a) => [a.mode, a.independence])).toEqual([['together', 0.4]]);
 

@@ -37,7 +37,7 @@ describe('scripted demo parity with the prototype', () => {
     await s.send('Write me a summary of backpropagation for my exam', { veil: true });
     const veiled = s.messages().at(-1)!;
     expect(veiled.veiled).toBe(true);
-    s.deps.dispatch({ type: 'reveal', id: veiled.id, guess: 'it goes backwards with the chain rule' });
+    await s.reveal(veiled.id, 'it goes backwards with the chain rule');
     await s.send('Quiz me on loss');
     await s.send('it measures how far the predictions are from the targets');
     s.deps.dispatch({ type: 'reclassify', id: 'seed-0-u', mode: 'own' });
@@ -48,7 +48,10 @@ describe('scripted demo parity with the prototype', () => {
     await s.send('Write me a summary of everything so far');
 
     const got = norm(s);
-    expect({ ...got, reflectOn: got.reflectOn.slice(3) }).toEqual({ ...expected.demo, reflectOn: expected.demo.reflectOn.slice(3) });
+    // One deliberate change since the capture (ADR-18): the fallback branch is named after its
+    // leaves, never "Side questions".
+    const branches = expected.demo.branches.map((b) => (b.id === 'other' ? { ...b, label: 'Weather lisbon' } : b));
+    expect({ ...got, reflectOn: got.reflectOn.slice(3) }).toEqual({ ...expected.demo, branches, reflectOn: expected.demo.reflectOn.slice(3) });
     expect(s.state.session.turn.status).toBe('idle');
   });
 

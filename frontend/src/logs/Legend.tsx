@@ -23,6 +23,12 @@ export function Legend({ onClose }: { onClose: () => void }) {
         <code>seq</code> (its order in the visit), <code>design</code> and the chat it is about (<code>conversationId</code>); the backend adds the user, the
         user's condition and the server time. the catalogue is <code>frontend/src/lib/events.ts</code>.
       </p>
+      <h3>self-thinking (DTW)</h3>
+      <p>
+        not a new event: one curve per chat from <code>score</code> (thinking), else <code>turn_sent.thinking</code>, per sent message. dynamic time warping
+        compares shape and level of two curves; a mean curve (DBA) per prototype. descriptive only, no significance test; a position is not a time, the percent is
+        a model's judgement, and chats of one user are not independent. method and limits: <code>research/usage-log.md</code>.
+      </p>
       <h3>never logged</h3>
       <ul className="l-never">
         {NEVER_LOGGED.map((n) => (

@@ -12,14 +12,12 @@ import { useAltGesture } from './useAltGesture';
  * One nested ring: resting on "chats" fans out the five most recent other chats.
  */
 
-type WedgeId = 'chat' | 'chats' | 'tree' | 'forest' | 'study' | 'concepts' | 'settings' | 'new';
+type WedgeId = 'chat' | 'chats' | 'tree' | 'forest' | 'quiz' | 'concepts' | 'settings' | 'new';
 
 interface Wedge {
   id: WedgeId;
   label: string;
   arrow: string;
-  /** Not built yet: shown dim so its place is learned, and says so when chosen. */
-  soon?: string;
 }
 
 /** Clockwise from up (wedge 0). Fixed: no wedge appears, moves or hides with the context. */
@@ -28,7 +26,7 @@ export const WEDGE_LIST: readonly Wedge[] = [
   { id: 'chats', label: 'chats', arrow: '↗' },
   { id: 'tree', label: 'tree', arrow: '→' },
   { id: 'forest', label: 'forest', arrow: '↘' },
-  { id: 'study', label: 'study', arrow: '↓', soon: 'study mode comes with the mastery milestone (M5)' },
+  { id: 'quiz', label: 'quiz', arrow: '↓' },
   { id: 'concepts', label: 'concepts', arrow: '↙' },
   { id: 'settings', label: 'settings', arrow: '←' },
   { id: 'new', label: 'new chat', arrow: '↖' },
@@ -74,14 +72,13 @@ function sliceClass(w: Wedge, i: number, wedge: number | null, sub: number | nul
     wedge === i && sub === null ? 'on' : '',
     wedge === i && sub !== null ? 'via' : '',
     here === w.id ? 'here' : '',
-    w.soon ? 'soon' : '',
   ]
     .filter(Boolean)
     .join(' ');
 }
 
 export function Radial() {
-  const { state, dispatch, navigate, newChat, chats, toast, track } = useStore();
+  const { state, dispatch, navigate, newChat, chats, squirrel, track } = useStore();
   const { focusPrompt, restOn } = useUi();
   const activeId = state.session.activeConversationId;
   const ring = useMemo(
@@ -128,13 +125,15 @@ export function Radial() {
           newChat();
           focusPrompt();
           break;
-        case 'study':
-          track({ type: 'nav', payload: { from, to: from, via, ms } });
-          toast(w.soon ?? '');
+        case 'quiz':
+          // The quiz card lies over the chat.
+          if (from === 'chat') track({ type: 'nav', payload: { from, to: from, via, ms } });
+          else navigate(CHAT, nav);
+          squirrel.openQuiz('radial');
           break;
       }
     },
-    [navigate, focusPrompt, ring, state.ui.panelOpen, dispatch, newChat, track, toast, from],
+    [navigate, focusPrompt, ring, state.ui.panelOpen, dispatch, newChat, track, squirrel, from],
   );
 
   const effect = useCallback(
@@ -155,7 +154,7 @@ export function Radial() {
   const { center, wedge, sub } = shown;
   const here = HERE[from];
   const active = wedge === null ? null : WEDGE_LIST[wedge];
-  const announce = active ? (sub !== null && ring[sub] ? `chat: ${lower(ring[sub].title)}` : active.soon ? `${active.label}, not built yet` : active.label) : 'nothing: let go to cancel';
+  const announce = active ? (sub !== null && ring[sub] ? `chat: ${lower(ring[sub].title)}` : active.label) : 'nothing: let go to cancel';
   const size = (OUTER_R + 40) * 2;
   return (
     <div className={`a-radial${shown.input === 'touch' ? ' is-touch' : ''}`} role="menu" aria-label="go to">
@@ -174,7 +173,6 @@ export function Radial() {
           <div
             key={w.id}
             role="menuitem"
-            aria-disabled={w.soon ? true : undefined}
             aria-current={here === w.id ? 'page' : undefined}
             className={`a-radial-label ${sliceClass(w, i, wedge, sub, here)}`}
             style={{ left: p.x, top: p.y, width: LABEL_W[i] }}

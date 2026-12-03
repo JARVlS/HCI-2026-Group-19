@@ -3,7 +3,7 @@ import type { OwnSetup } from '../ai/own/setup';
 /** Who did the thinking for a prompt. */
 export type Mode = 'own' | 'together' | 'ai';
 
-/** A stretch of the prompt that made the classifier lean one way (character offsets). */
+/** A stretch of the prompt the turn analysis points at (character offsets). */
 export interface Evidence {
   start: number;
   end: number;
@@ -11,11 +11,12 @@ export interface Evidence {
   reason: string;
 }
 
+/** Who did the thinking, as a model judged it (the fast score or the turn analysis). Absent until one has. */
 export interface Classification {
   mode: Mode;
-  /** 0..1 — how sure the heuristic is. Shown to the user for transparency. */
-  confidence: number;
-  /** Human-readable explanations ("Starts with 'write' …"). */
+  /** 0..1 — how sure the turn analysis was; absent for a label that comes from the fast score. */
+  confidence?: number;
+  /** The analysis's reasons in plain words; empty until it lands. */
   reasons: string[];
   /** True once the user corrected the label by hand. */
   overridden?: boolean;
@@ -88,12 +89,24 @@ export interface Leaf {
   refs?: LeafRef[];
   /** Touched in the active chat. */
   here?: boolean;
+  /** M3 trees (ADR-18): the concepts the prompt touched (cross-links between trees go through them). */
+  conceptIds?: string[];
+  /** A prompt with no judgement (yet): drawn as a dashed ring, left out of the tree's percent. */
+  unrated?: boolean;
+  /** M3 fold variant: the item sits behind its list's "▸ more" row. */
+  folded?: boolean;
+  /** Render only: this is a list's "▸ more" row; the value is the list it opens (`asciiTree.ts`). */
+  more?: string;
 }
 
 export interface Branch {
   id: string;
   label: string;
   leaves: Leaf[];
+  /** M3 trees (ADR-18): the branch is itself a prompt, drawn with its own glyph and clickable. */
+  node?: Leaf;
+  /** Render only: this is the root list's "▸ more" row; the value is the list it opens. */
+  more?: string;
 }
 
 export interface TreeData {
@@ -105,6 +118,10 @@ export interface TreeData {
   /** Touched by the active chat (or the active chat's subject tree). */
   live?: boolean;
   branches: Branch[];
+  /** M3 trees (ADR-18): the root prompt (the tree's title is its title). Legacy concept trees have none. */
+  root?: Leaf;
+  /** M3 trees: the chat it belongs to and the fold variant's items per list (if any). */
+  m3?: { conversationId: string; visible?: number };
 }
 
 export interface Grove {

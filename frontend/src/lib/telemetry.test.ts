@@ -19,7 +19,7 @@ function setup({ owner = 'user-a', ...opts }: Partial<Omit<EventLogOptions, 'own
   });
   const onReject = vi.fn();
   const who = { owner };
-  const log = new EventLog({ storage, send, onReject, owner: () => who.owner, context: () => ({ design: 'ascii', conversationId: 'chat-1' }), ...opts });
+  const log = new EventLog({ storage, send, onReject, owner: () => who.owner, context: () => ({ design: 'ascii', conversationId: 'chat-1', prototype: 'live' }), ...opts });
   const types = () => sent.flatMap((s) => s.body.events.map((e) => e.type));
   const mirror = () => JSON.parse(storage.getItem(EVENTS_KEY) ?? 'null');
   return { log, storage, sent, send, onReject, who, types, mirror };
@@ -48,7 +48,7 @@ describe('event log: sending', () => {
     await wait(1);
     expect(t.sent).toHaveLength(1);
     const [a, b] = t.sent[0].body.events;
-    expect(a).toEqual({ id: expect.any(String), type: 'view_start', payload: { view: 'tree', visit: expect.any(String), seq: 1, design: 'ascii' }, clientTs: '2026-11-20T10:00:00.000Z', conversationId: 'chat-1' });
+    expect(a).toEqual({ id: expect.any(String), type: 'view_start', payload: { view: 'tree', visit: expect.any(String), seq: 1, design: 'ascii', prototype: 'live' }, clientTs: '2026-11-20T10:00:00.000Z', conversationId: 'chat-1' });
     expect(b).toMatchObject({ type: 'chat_new', payload: { visit: a.payload.visit, seq: 2 }, conversationId: 'chat-9' });
     expect(a.id).not.toBe(b.id);
     expect(t.sent[0].keepalive).toBe(false);

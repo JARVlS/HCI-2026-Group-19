@@ -179,7 +179,7 @@ describe('openai-compatible: structured output', () => {
 });
 
 describe('openai-compatible: scores from logprobs', () => {
-  const thinking = scorePrompt({ question: 'thinking', text: 'I think it is 4', recent: [] });
+  const thinking = scorePrompt({ question: 'thinking', text: 'I think it is 4', previous: null });
 
   it('asks for one token with its top 20 logprobs and weighs each option share (whitespace-prefixed tokens count)', async () => {
     const calls = fakeEndpoint(() => json(logprobs({ '4': 0.5, ' 4': 0.2, '5': 0.2, '3': 0.05, hello: 0.05 })));

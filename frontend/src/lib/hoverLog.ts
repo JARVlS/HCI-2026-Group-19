@@ -3,7 +3,7 @@ import type { ViewKind } from './nav';
 
 /**
  * How long the pointer stays on the places that do something on hover, for the usage log
- * (`hover`): the score line and the underlined words in the prompt, messages, leaves, forest trees
+ * (`hover`): the score line above the prompt, messages, leaves, forest trees
  * (their leaves count as `leaf`), the "why" list, the squirrel, and the radial menu's options. One open stay per
  * name (as `restOn` in the ASCII design keeps one place per slot); a stay ends when its name moves
  * to another place or to none, or when the page is hidden (`endAll`). No React, so tests drive it.

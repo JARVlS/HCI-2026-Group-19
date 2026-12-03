@@ -1,3 +1,5 @@
+import { study, studyStorage } from '../study/current';
+import { sessionRequest } from '../study/study';
 import { api, ApiError } from './api';
 
 /**
@@ -9,6 +11,7 @@ import { api, ApiError } from './api';
 export const SESSION_KEY = 'arbor.session.v1';
 
 type TokenStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+// In a study the storage is scoped per participant and condition (`study/study.ts`), so is the token.
 
 export interface Session {
   /** Run an authenticated call. After a 401 it gets a new session and runs the call once more. */
@@ -68,9 +71,7 @@ function safely<T>(f: () => T): T | undefined {
   }
 }
 
-const browserStorage = (): TokenStore | null => safely(() => globalThis.localStorage) ?? null;
+const newSession = async () => (await api<{ token: string }>('/api/session', sessionRequest(study))).token;
 
-const newSession = async () => (await api<{ token: string }>('/api/session', {})).token;
-
-/** The session of this browser. */
-export const session: Session = createSession(newSession, browserStorage());
+/** The session of this browser (in a study: of this participant, who is named to the backend). */
+export const session: Session = createSession(newSession, studyStorage);

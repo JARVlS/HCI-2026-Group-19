@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quotesOf, resolveEvidence, resolveQuote } from './evidence';
+import { resolveEvidence, resolveQuote } from './evidence';
 
 const text = 'Write me a  Summary of\nbackprop, please';
 
@@ -19,7 +19,7 @@ describe('resolveQuote', () => {
   });
 });
 
-describe('resolveEvidence / quotesOf', () => {
+describe('resolveEvidence', () => {
   it('drops unresolvable quotes', () => {
     expect(
       resolveEvidence(text, [
@@ -27,10 +27,5 @@ describe('resolveEvidence / quotesOf', () => {
         { quote: 'nope', mode: 'ai', reason: 'b' },
       ]),
     ).toEqual([{ start: 0, end: 5, mode: 'ai', reason: 'a' }]);
-  });
-
-  it('round-trips offsets → quotes → offsets', () => {
-    const ev = [{ start: 12, end: 19, mode: 'ai' as const, reason: 'r' }];
-    expect(resolveEvidence(text, quotesOf(text, ev))).toEqual(ev);
   });
 });

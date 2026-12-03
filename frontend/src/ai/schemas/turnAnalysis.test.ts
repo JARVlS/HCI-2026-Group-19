@@ -82,7 +82,7 @@ describe('toTurnAnalysis', () => {
 
   it('clamps numbers to 0..1 and keeps null correctness', () => {
     const a = convert(wire({ confidence: 1.4, concepts: [concept({ existingId: 'x', independence: -0.2, correctness: 3, confidence: 0.5 }), concept({ existingId: 'y' })] }));
-    expect(a.message.confidence).toBe(1);
+    expect(a.message!.confidence).toBe(1);
     expect(a.concepts.map((c) => [c.independence, c.correctness, c.confidence])).toEqual([
       [0, 1, 0.5],
       [1, null, 0.9],
@@ -91,7 +91,7 @@ describe('toTurnAnalysis', () => {
 
   it('keeps at most 3 reasons and 3 concepts; empty text counts as missing', () => {
     const a = convert(wire({ reasons: ['a', ' ', 'b', 'c', 'd'], concepts: ['p', 'q', 'r', 's'].map((id) => concept({ existingId: id, evidenceQuote: '' })) }));
-    expect(a.message.reasons).toEqual(['a', 'b', 'c']);
+    expect(a.message!.reasons).toEqual(['a', 'b', 'c']);
     expect(a.concepts.map((c) => c.ref)).toEqual([{ existingId: 'p' }, { existingId: 'q' }, { existingId: 'r' }]);
     expect(a.concepts.every((c) => c.evidenceQuote === undefined)).toBe(true);
   });

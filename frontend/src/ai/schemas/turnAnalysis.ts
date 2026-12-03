@@ -8,7 +8,8 @@ import { ProviderError } from '../provider';
  * Evidence comes back as quotes, never character offsets; `lib/evidence.ts` resolves them.
  */
 export interface TurnAnalysis {
-  message: {
+  /** Always there from a model. Left out by the scripted demo for a message its fixture does not rate. */
+  message?: {
     mode: Mode;
     confidence: number;
     reasons: string[];
@@ -122,7 +123,7 @@ function judgement(raw: unknown, at: string): ConceptJudgement {
 
 /**
  * The wire answer → `TurnAnalysis`. Anything that does not fit is a `ProviderError('invalid_output')`:
- * no silent fallback, `turn.ts` keeps the linter's label for a failed analysis.
+ * no silent fallback, `turn.ts` keeps the score's label for a failed analysis.
  * `hasSubject`: the conversation already has one, so a `subject` in the answer is ignored.
  */
 export function toTurnAnalysis(raw: unknown, { hasSubject }: { hasSubject: boolean }): TurnAnalysis {
