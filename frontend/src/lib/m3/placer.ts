@@ -108,6 +108,37 @@ async function placeOne(deps: PlacerDeps, conversationId: Id, messageId: Id): Pr
     deps.dispatch({ type: 'treeNode', messageId, node: { ...now.tree, status: 'failed', tries: (now.tree.tries ?? 0) + TRIES } });
     return false;
   }
+  const d = decide(list, now, input, j);
+  if (d.kind !== 'placed') {
+    deps.dispatch({ type: 'treeNode', messageId, node: d.node });
+    return true;
+  }
+  deps.dispatch({
+    type: 'treePlaced',
+    conversationId,
+    messageId,
+    node: d.node,
+    action: d.res.action as Exclude<PlaceResult['action'], 'full'>,
+    moves: d.res.moves,
+    exact: d.res.exact,
+    objective: d.res.objective,
+  });
+  const toast = restructureToast(d.res, d.byId);
+  if (toast) deps.dispatch({ type: 'toast', text: toast });
+  return true;
+}
+
+export type Decision =
+  | { kind: 'skip' | 'full'; node: PromptNode }
+  | { kind: 'placed'; node: PromptNode; res: PlaceResult; byId: Map<Id, Message> };
+
+/**
+ * What a judgement does to a chat (pure): the prompt's title (validated, unique in the chat), its
+ * write-once scores, and its place — or skip (small talk) or full. `msg` is the prompt with its
+ * current node; `list` the chat as it is now.
+ */
+export function decide(list: Message[], msg: Message, input: TreeJudgeInput, j: TreeJudgement): Decision {
+  const messageId = msg.id;
   const placed = list.filter(isPlaced);
   const last = placed.at(-1);
   const title = uniqueTitle(
@@ -115,15 +146,12 @@ async function placeOne(deps: PlacerDeps, conversationId: Id, messageId: Id): Pr
     list.flatMap((m) => (m.id !== messageId && m.tree?.title && m.tree.status !== 'skip' ? [m.tree.title] : [])),
     msg.text,
   );
-  const base: PromptNode = { ...now.tree, title, tries: undefined };
-  if (!j.node) {
-    deps.dispatch({ type: 'treeNode', messageId, node: { ...base, status: 'skip' } });
-    return true;
-  }
+  const base: PromptNode = { ...(msg.tree ?? { status: 'placing' }), title, tries: undefined };
+  if (!j.node) return { kind: 'skip', node: { ...base, status: 'skip' } };
   const fit: Record<Id, [number, number]> = {};
   for (const p of input.nodes) if (placed.some((m) => m.id === p.id)) fit[p.id] = [j.asChildOf[p.id] ?? 1, j.asParentOf[p.id] ?? 1];
   const node: PromptNode = { ...base, root: j.rootFit, fit };
-  const byId = new Map<Id, Message>([...placed.map((m) => [m.id, m] as const), [messageId, { ...now, tree: node }]]);
+  const byId = new Map<Id, Message>([...placed.map((m) => [m.id, m] as const), [messageId, { ...msg, tree: node }]]);
   const { template } = templateOf(list);
   let res: PlaceResult;
   try {
@@ -138,26 +166,28 @@ async function placeOne(deps: PlacerDeps, conversationId: Id, messageId: Id): Pr
   } catch (e) {
     // A stored tree that no longer fits the template (should not happen): do not lose the prompt.
     console.error('[arbor tree] could not place', e);
-    deps.dispatch({ type: 'treeNode', messageId, node: { ...node, status: 'full' } });
-    return true;
+    return { kind: 'full', node: { ...node, status: 'full' } };
   }
-  if (res.action === 'full') {
-    deps.dispatch({ type: 'treeNode', messageId, node: { ...node, status: 'full' } });
-    return true;
+  if (res.action === 'full') return { kind: 'full', node: { ...node, status: 'full' } };
+  return { kind: 'placed', node: { ...node, status: 'placed', slot: res.assignment[messageId] }, res, byId };
+}
+
+/**
+ * Place every prompt of a chat at once with a synchronous judge (the demo's seed chat): the same
+ * steps as the queue, in order. Returns the chat with its nodes.
+ */
+export function placeAllSync(list: Message[], judge: (input: TreeJudgeInput) => TreeJudgement, template: TemplateName): Message[] {
+  let out = list;
+  for (const m of list) {
+    if (m.role !== 'user') continue;
+    const msg: Message = { ...m, tree: { status: 'placing', template } };
+    out = out.map((x) => (x.id === m.id ? msg : x));
+    const input = judgeInput(out, m.id)!;
+    const d = decide(out, msg, input, judge(input));
+    const slots = d.kind === 'placed' ? new Map(d.res.moves.map((mv) => [mv.id, mv.to])) : new Map<Id, string>();
+    out = out.map((x) => (x.id === m.id ? { ...x, tree: d.node } : slots.has(x.id) && x.tree ? { ...x, tree: { ...x.tree, slot: slots.get(x.id) } } : x));
   }
-  deps.dispatch({
-    type: 'treePlaced',
-    conversationId,
-    messageId,
-    node: { ...node, status: 'placed', slot: res.assignment[messageId] },
-    action: res.action,
-    moves: res.moves,
-    exact: res.exact,
-    objective: res.objective,
-  });
-  const toast = restructureToast(res, byId);
-  if (toast) deps.dispatch({ type: 'toast', text: toast });
-  return true;
+  return out;
 }
 
 const q = (s: string | undefined) => `“${(s ?? 'a prompt').toLowerCase()}”`;

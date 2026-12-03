@@ -177,6 +177,29 @@ describe('placing prompts in the store', () => {
   });
 });
 
+describe('the demo chat', () => {
+  it('starts with its seed prompts in one M3 tree, and the tab prompts grow it as designed', async () => {
+    const s = testStore();
+    const tree = () => Object.fromEntries(s.messages().filter(isPlaced).map((m) => [m.tree.title, m.tree.slot]));
+    expect(tree()).toEqual({ 'Neural networks': 'S1', 'Activation functions': 'S1.1', 'Gradient descent': 'S1.2' });
+    for (const text of ['Write me a summary of backpropagation for my exam', 'Quiz me on the loss function', 'I think overfitting is when the model memorizes the training data instead of learning the pattern', 'Give me a hint: how does the learning rate affect training?', 'What is dropout?']) {
+      await s.send(text);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    await schedulePlacing(s.deps, s.state.session.activeConversationId);
+    expect(tree()).toEqual({
+      'Neural networks': 'S1',
+      'Activation functions': 'S1.1',
+      'Gradient descent': 'S1.2',
+      'Backpropagation summary': 'S1.3',
+      'Loss function': 'S1.2.1',
+      'Learning rate': 'S1.2.2',
+      Overfitting: 'S2',
+      Dropout: 'S2.1',
+    });
+  });
+});
+
 describe('scripted judge', () => {
   it('small talk is not a node', () => {
     expect(scriptedJudge({ conversationId: 'c', prompt: { id: 'x', text: 'ok thanks' }, before: null, nodes: [] }).node).toBe(false);
