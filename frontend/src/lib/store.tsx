@@ -15,6 +15,9 @@ import type { App, NavOptions } from './app';
 import { conversationsOfTree, treeOfConcept, treesOfConversation } from './links';
 import { remoteBackend } from './live';
 import { crossRoots, projectForest, type CrossRoots } from './project';
+import type { Review } from './retention';
+import { latestReviews } from './reviews';
+import type { SquirrelState } from './squirrel';
 import { session } from './session';
 import { activeConversation, activeMessages, isBusy, type State } from './state';
 import type { SyncStatus } from './sync';
@@ -108,6 +111,11 @@ interface Ctx {
   demoPrompts: string[];
   /** Can the assistant quiz the user on this concept? */
   canQuiz: (conceptId: Id) => boolean;
+  /** The squirrel's ideas and quiz (`lib/squirrel.ts`), and their current state. */
+  squirrel: App['squirrel'];
+  squirrelState: SquirrelState;
+  /** The latest quiz review of each leaf, for the forgetting model (`retention.ts`). Kept in this browser. */
+  reviews: Map<Id, Review>;
   /** Send a message (`SendInput` in `turn.ts`: predict → reveal, the composer's rating). Returns the new message's id (undefined: not sent). */
   send: App['send'];
   /**
@@ -175,6 +183,9 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const sync = useSyncExternalStore(app.queue.subscribe, app.queue.status);
   const keys = useSyncExternalStore(app.keys.subscribe, app.keys.snapshot);
+  const squirrelState = useSyncExternalStore(app.squirrel.subscribe, app.squirrel.snapshot);
+  const reviewLog = useSyncExternalStore(app.reviews.subscribe, app.reviews.snapshot);
+  const reviews = useMemo(() => latestReviews(reviewLog), [reviewLog]);
   const own = useMemo<OwnControls>(
     () => ({
       ...keys,
@@ -290,6 +301,9 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
       ...graph,
       demoPrompts: provider.demoPrompts ?? state.session.demoPrompts,
       canQuiz,
+      squirrel: app.squirrel,
+      squirrelState,
+      reviews,
       send: app.send,
       liveFeedback: app.liveFeedback,
       scoreDraft,
@@ -311,7 +325,7 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
       own,
       track: app.track,
     }),
-    [app, state, choice, sync, conversation, messages, busy, activeTree, graph, provider, canQuiz, scoreDraft, own],
+    [app, state, choice, sync, conversation, messages, busy, activeTree, graph, provider, canQuiz, scoreDraft, own, squirrelState, reviews],
   );
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

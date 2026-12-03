@@ -4,7 +4,7 @@ import { CHAT } from '../../lib/nav';
 import { forestFocus } from '../../lib/state';
 import { mean, pct, scoreToMode, MODE_META } from '../../lib/modes';
 import type { Root } from '../../lib/project';
-import { FALLEN, ageDays, eroded, hash01, retention } from '../../lib/retention';
+import { FALLEN, ageDays, eroded, hash01, keptShare } from '../../lib/retention';
 import { useStore } from '../../lib/store';
 import { shortDate } from '../../lib/time';
 import type { TreeData } from '../../lib/types';
@@ -50,19 +50,19 @@ interface TreeInfo {
 }
 
 function useForestData(days: number) {
-  const { forestTrees, roots } = useStore();
+  const { forestTrees, roots, reviews } = useStore();
   return useMemo(() => {
     const now = Date.now();
     const infos: TreeInfo[] = forestTrees.map((tree) => {
       const live = Boolean(tree.live);
-      const age = (live ? 0 : ageDays(tree.updatedAt, now)) + days;
+      const idleDays = live ? 0 : ageDays(tree.updatedAt, now);
       const leaves = tree.branches.flatMap((b) =>
         b.leaves.map((l) => ({
           id: l.id,
           label: l.label,
           score: l.score,
           count: l.count ?? 1,
-          keep: retention(l.score, age, l.count ?? 1),
+          keep: keptShare({ score: l.score, visits: l.count ?? 1, touchedAt: l.refs?.at(-1)?.at }, { idleDays, ahead: days, review: reviews.get(l.id), now }),
           messageId: l.messageId,
           branch: b.label,
         })),
@@ -79,7 +79,7 @@ function useForestData(days: number) {
       };
     });
     return { infos, byId: new Map(infos.map((i) => [i.tree.id, i])) };
-  }, [forestTrees, roots, days]);
+  }, [forestTrees, roots, days, reviews]);
 }
 
 export function Forest() {
@@ -629,7 +629,7 @@ function Roots({ from, wrap }: { from: TreeInfo; wrap: React.RefObject<HTMLDivEl
 /* ───────────── Tree level ───────────── */
 
 function TreeDetail({ info }: { info: TreeInfo }) {
-  const { state, dispatch, send, toast, canQuiz, navigate } = useStore();
+  const { state, dispatch, squirrel, navigate } = useStore();
   const { rest } = useUi();
   const jump = useLeafJump();
   const keep = useMemo(() => new Map(info.leaves.map((l) => [l.id, l.keep])), [info]);
@@ -641,11 +641,10 @@ function TreeDetail({ info }: { info: TreeInfo }) {
   const order = [...info.leaves].sort((a, b) => a.keep - b.keep || a.score - b.score);
   const highlight = useMemo(() => new Set(state.ui.highlight), [state.ui.highlight]);
 
+  /** The quiz card belongs to the chat: go there, then open it on this leaf. */
   const quiz = (l: LeafInfo) => {
-    if (info.live && canQuiz(l.id)) {
-      navigate(CHAT, { via: 'click' });
-      send(`Quiz me on ${l.label.toLowerCase()}`);
-    } else toast('no quiz for this leaf yet. ask for one in the chat.');
+    navigate(CHAT, { via: 'click' });
+    squirrel.openQuiz('forest', { leafId: l.id });
   };
 
   return (

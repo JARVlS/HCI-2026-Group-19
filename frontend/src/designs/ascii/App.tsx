@@ -9,7 +9,9 @@ import { Links } from './Links';
 import { ModelSheet } from './Model';
 import { Modeline } from './Modeline';
 import { Pane } from './Pane';
+import { Quiz } from './Quiz';
 import { Radial } from './Radial';
+import { SquirrelWatch } from './SquirrelWatch';
 import { Tour } from './Tour';
 import { Transcript } from './Transcript';
 import { SidebarButton, UiProvider, typing, useUi } from './ui';
@@ -86,6 +88,8 @@ function Shell() {
       <ModelSheet />
       <ChatList />
       <LeafRefs />
+      <Quiz />
+      <SquirrelWatch />
       <Radial />
       <Toast />
     </div>

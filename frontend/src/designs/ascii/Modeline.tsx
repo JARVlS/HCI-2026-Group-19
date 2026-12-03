@@ -10,7 +10,8 @@ import { K, useUi } from './ui';
  * periphery, and lists the keys that work in this moment (recognition over recall).
  */
 export function Modeline() {
-  const { state, messages, busy, mode } = useStore();
+  const { state, messages, busy, mode, squirrelState } = useStore();
+  const quiz = squirrelState.quiz;
   const { days, view, sheet, refs } = useUi();
   const { settings } = state;
   const { composer } = state.ui;
@@ -56,6 +57,14 @@ export function Modeline() {
   else if (refs) keys = <><K>↑↓</K> move · <K>↵</K> open that chat at the message · <K>esc</K> close</>;
   else if (sheet) keys = <><K>esc</K> close</>;
   else if (busy && !forest.open) keys = <><K>esc</K> stop</>;
+  else if (quiz && focus !== 'prompt' && focus !== 'guess')
+    keys = (
+      <>
+        {quiz.stage === 'question' && <><K>space</K> show answer · </>}
+        {quiz.stage === 'answer' && <><K>1</K>–<K>4</K> how easy · </>}
+        <K>esc</K> close quiz
+      </>
+    );
   else if (state.session.turn.status === 'error' && focus !== 'prompt') keys = <><K>r</K> retry · <K>i</K> type</>;
   else if (forest.open) keys = <><K>esc</K> back · <K>[ ]</K> time</>;
   else if (focus === 'guess') keys = <><K>↵</K> reveal · type a guess first, or don’t</>;

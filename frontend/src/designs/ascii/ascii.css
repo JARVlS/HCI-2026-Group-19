@@ -854,6 +854,7 @@ body {
 }
 
 .a-companion {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 2ch;
@@ -935,6 +936,84 @@ body {
 /* It holds on to the acorn while it wobbles, so the @ @ eyes stay readable */
 .a-sq.is-dizzy .a-sq-nut .a-g {
   animation: none;
+}
+
+/* "quiz me" under the squirrel */
+.a-sq-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: flex-end;
+  flex: none;
+  gap: 2px;
+}
+
+/* The ideas bubble: under the squirrel, over the top of the tree, so nothing moves. */
+.a-ideas {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 6;
+  padding: 6px 1.5ch 8px;
+  border: 1px solid var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  animation: a-rise 0.2s var(--ease);
+}
+/* The bubble's tail, up to the squirrel */
+.a-ideas::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 5ch;
+  width: 8px;
+  height: 8px;
+  border-top: 1px solid var(--text);
+  border-left: 1px solid var(--text);
+  background: var(--surface);
+  rotate: 45deg;
+}
+.a-ideas ul {
+  margin: 2px 0;
+  padding: 0;
+  list-style: none;
+}
+.a-ideas-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 2ch;
+}
+.a-ideas-x,
+.a-quiz-x {
+  flex: none;
+  min-width: 3ch;
+  text-align: center !important;
+  color: var(--text-3);
+}
+.a-ideas-x:hover,
+.a-quiz-x:hover {
+  color: var(--text);
+}
+.a-idea {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  width: 100%;
+  padding: 2px 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.a-idea:hover,
+.a-idea:focus-visible {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.a-idea-kind {
+  color: var(--you);
+  font-weight: 700;
+}
+.a-ideas-note {
+  font-size: 11px;
 }
 
 .a-tree {
@@ -1683,6 +1762,90 @@ body {
   }
 }
 
+/* The squirrel's quiz: a small card in the corner, over nothing that has to be reached. */
+.a-quiz {
+  position: fixed;
+  right: 16px;
+  bottom: 36px;
+  z-index: 25;
+  width: min(48ch, calc(100vw - 32px));
+  max-height: calc(100% - 80px);
+  overflow: auto;
+  padding: 6px 2ch 10px;
+  border: 1px solid var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  overflow-wrap: anywhere;
+  animation: a-rise 0.2s var(--ease);
+}
+.a-quiz:focus,
+.a-quiz:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 2px;
+}
+.a-quiz-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 2ch;
+  padding-bottom: 4px;
+  margin-bottom: 8px;
+  border-bottom: 1px dashed var(--rule);
+  font-weight: 700;
+}
+.a-quiz-head .a-dim {
+  font-weight: 400;
+}
+.a-quiz-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 2ch;
+}
+.a-quiz-main {
+  flex: 1;
+  min-width: 0;
+}
+.a-quiz-q {
+  font-weight: 700;
+}
+.a-quiz-a {
+  margin-top: 8px;
+  padding-left: 1.5ch;
+  border-left: 2px solid var(--you);
+  animation: a-rise 0.2s var(--ease);
+}
+.a-quiz-ask {
+  margin-top: 8px;
+}
+.a-quiz-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 1.5ch;
+  margin-top: 8px;
+}
+.a-quiz-grade {
+  padding: 3px 1ch;
+  border: 1px solid var(--rule) !important;
+  white-space: nowrap;
+}
+.a-quiz-grade:hover {
+  border-color: var(--text) !important;
+}
+.a-quiz-note {
+  margin-top: 8px;
+  font-size: 11px;
+}
+/* A phone: at the top, clear of the prompt and the keyboard. */
+@media (max-width: 600px) {
+  .a-quiz {
+    top: 8px;
+    right: 8px;
+    bottom: auto;
+    left: 8px;
+    width: auto;
+  }
+}
+
 /* Toast */
 .a-toast {
   position: fixed;
@@ -2029,10 +2192,6 @@ path.a-radial-slice {
 path.a-radial-slice.here {
   fill: var(--surface-2);
 }
-path.a-radial-slice.soon {
-  stroke: var(--bark-strong);
-  stroke-dasharray: 4 3;
-}
 path.a-radial-slice.on {
   fill: var(--you);
   stroke: var(--you);
@@ -2040,10 +2199,6 @@ path.a-radial-slice.on {
 path.a-radial-slice.via {
   fill: var(--you-soft);
   stroke: var(--you);
-}
-path.a-radial-slice.soon.on {
-  fill: var(--surface-2);
-  stroke: var(--bark-strong);
 }
 .a-radial-hub {
   fill: var(--bg);
@@ -2067,16 +2222,9 @@ path.a-radial-slice.soon.on {
   overflow-wrap: normal;
   animation: a-radial-in 0.14s var(--ease);
 }
-.a-radial-label.soon {
-  color: var(--text-3);
-}
 .a-radial-label.on {
   color: var(--surface);
   font-weight: 600;
-}
-.a-radial-label.soon.on {
-  color: var(--text-2);
-  font-weight: normal;
 }
 .a-radial-key {
   color: var(--text-3);

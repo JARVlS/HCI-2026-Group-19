@@ -4,13 +4,14 @@ import { useDismiss } from '../../lib/hooks';
 import { CHAT } from '../../lib/nav';
 import { MODE_META, mean, pct } from '../../lib/modes';
 import { thinkingShare } from '../../lib/scores';
-import { TIME_MAX, TIME_TICKS, daysAt, formatDays, posOf, retention } from '../../lib/retention';
+import { TIME_MAX, TIME_TICKS, daysAt, formatDays, keptShare, posOf } from '../../lib/retention';
 import type { Concept, Id, Message } from '../../lib/domain';
 import { useStore } from '../../lib/store';
 import { useAccount } from '../../Welcome';
 import type { Mode, NudgeLevel, ProviderChoice, Theme } from '../../lib/types';
 import { AsciiTreeView } from '../../shared/AsciiTreeView';
 import { useLeafJump } from './Chats';
+import { Ideas } from './Ideas';
 import { Squirrel, type Pose } from './Squirrel';
 import { Check, G, K, Radios, SidebarButton, lower, useUi } from './ui';
 
@@ -172,16 +173,16 @@ interface Tip {
 
 /** Poking the squirrel cycles through things worth knowing right now, each with something to do. */
 function useTips(): Tip[] {
-  const { activeTree, send, busy, canQuiz, navigate } = useStore();
+  const { activeTree, squirrel, navigate } = useStore();
   const { days, setDays } = useUi();
   const leaves = activeTree.branches.flatMap((b) => b.leaves);
-  const weakest = [...leaves].filter((l) => canQuiz(l.id)).sort((a, b) => a.score - b.score)[0];
+  const weakest = [...leaves].sort((a, b) => a.score - b.score)[0];
   const tips: Tip[] = [];
   if (weakest && weakest.score < 1) {
     const label = weakest.label.toLowerCase();
     tips.push({
       text: `“${label}” is ${weakest.score === 0 ? 'still all the ai’s' : 'only half yours'}. want me to quiz you on it?`,
-      action: busy ? undefined : { label: 'quiz me', run: () => send(`Quiz me on ${label}`) },
+      action: { label: 'quiz me', run: () => void squirrel.openQuiz('tip', { leafId: weakest.id }) },
     });
   } else if (leaves.length && leaves.every((l) => l.score >= 1)) {
     tips.push({ text: 'every leaf on this tree is yours. i’m impressed.' });
@@ -202,7 +203,7 @@ function useTips(): Tip[] {
 const DIZZY_LINE = 'whoa. okay. okay. i’m dizzy.';
 
 function Companion() {
-  const { state, messages, track } = useStore();
+  const { state, messages, track, squirrel } = useStore();
   const turns = messages.filter((m) => m.role === 'user' && m.classification);
   const lastMode = turns.length ? turns[turns.length - 1].classification!.mode : null;
   const cheer = useCheer(turns.length, lastMode);
@@ -233,7 +234,12 @@ function Companion() {
 
   return (
     <section className="a-companion">
-      <Squirrel pose={pose} onPoke={poke} />
+      <div className="a-sq-col">
+        <Squirrel pose={pose} onPoke={poke} />
+        <button className="a-btn a-quizme" onClick={() => squirrel.openQuiz('button')} title="one quick question  /quiz">
+          quiz me
+        </button>
+      </div>
       <p className={`a-say${shown ? ' is-tip' : ''}`} key={shown ? `tip-${tip!.n}` : key} aria-live="polite">
         {shown ? shown.text : say}
         {shown?.action && (
@@ -252,6 +258,7 @@ function Companion() {
           </>
         )}
       </p>
+      <Ideas />
     </section>
   );
 }
@@ -259,7 +266,7 @@ function Companion() {
 /* ───────────── Tree ───────────── */
 
 function TreeSection() {
-  const { state, dispatch, activeTree, activeTrees, send, canQuiz, navigate } = useStore();
+  const { state, dispatch, activeTree, activeTrees, squirrel, reviews, navigate } = useStore();
   const { view, setView, days, setDays, setLink } = useUi();
   const jump = useLeafJump();
   const wrap = useRef<HTMLDivElement>(null);
@@ -268,10 +275,18 @@ function TreeSection() {
     () => new Map(activeTree.branches.flatMap((b) => b.leaves.map((l) => [l.id, l.messageId] as const))),
     [activeTree],
   );
-  const keep = useMemo(
-    () => new Map(activeTree.branches.flatMap((b) => b.leaves.map((l) => [l.id, retention(l.score, days, l.count ?? 1)] as const))),
-    [activeTree, days],
-  );
+  // The pane's tree counts as just seen: only the scrubber ages it. Quiz reviews set how fast.
+  const keep = useMemo(() => {
+    const now = Date.now();
+    return new Map(
+      activeTree.branches.flatMap((b) =>
+        b.leaves.map((l) => {
+          const leaf = { score: l.score, visits: l.count ?? 1, touchedAt: l.refs?.at(-1)?.at };
+          return [l.id, keptShare(leaf, { idleDays: 0, ahead: days, review: reviews.get(l.id), now })] as const;
+        }),
+      ),
+    );
+  }, [activeTree, days, reviews]);
 
   // Semantic zoom: pinching out on the tree zooms out to the forest.
   useEffect(() => {
@@ -318,10 +333,10 @@ function TreeSection() {
           }}
           onJump={jump}
           onNodeKey={(n, e) => {
-            if (e.key === 'q' && n.kind === 'leaf' && canQuiz(n.id)) {
+            if (e.key === 'q' && n.kind === 'leaf') {
               e.preventDefault();
               e.stopPropagation(); // the "make it yours" shortcut listens for q too
-              send(`Quiz me on ${n.fullLabel.toLowerCase()}`);
+              squirrel.openQuiz('leaf', { leafId: n.id });
             }
           }}
         />
