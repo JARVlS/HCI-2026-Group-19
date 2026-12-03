@@ -59,10 +59,21 @@ export function AsciiTreeView({ tree, highlight, onHover, onJump, view = 'tree',
   const cols = Math.max(28, Math.floor((w - PAD * 2) / chPx));
   // Wait for the probe to measure the font, so the tree grows in once, at the right width.
   const ready = w > 0 && probeW > 0;
+  // M3 fold variant: the lists whose "▸ more" row was opened.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const layout = useMemo(
-    () => (ready ? (view === 'outline' ? asciiOutline(tree, cols) : asciiTree(tree, cols)) : null),
-    [tree, cols, ready, view],
+    () => (ready ? (view === 'outline' ? asciiOutline(tree, cols, expanded) : asciiTree(tree, cols, expanded)) : null),
+    [tree, cols, ready, view, expanded],
   );
+  const toggle = (list: string) =>
+    setExpanded((e) => {
+      const next = new Set(e);
+      if (next.has(list)) next.delete(list);
+      else next.add(list);
+      return next;
+    });
+  /** A node that stands for something the student did: a leaf, or an M3 prompt (root, branch). */
+  const isTarget = (n: TreeNode) => n.kind === 'leaf' || (Boolean(n.prompt) && n.kind !== 'more');
   const reduced = useMemo(() => prefersReducedMotion(), []);
 
   const step = layout ? Math.min(34, Math.max(12, 1700 / layout.maxT)) : 20;
@@ -96,7 +107,7 @@ export function AsciiTreeView({ tree, highlight, onHover, onJump, view = 'tree',
     const prev = prevScores.current;
     const fresh: Burst[] = [];
     for (const n of layout.nodes) {
-      if (n.kind !== 'leaf') continue;
+      if (!isTarget(n)) continue;
       const before = prev.get(n.id);
       if (born.current && (before === undefined || n.score > before + 0.01)) {
         const delay = before === undefined ? (delayOf.get(n.key) ?? 0) : 0;
@@ -124,7 +135,7 @@ export function AsciiTreeView({ tree, highlight, onHover, onJump, view = 'tree',
     const scroller = outer.current?.parentElement;
     const room = scroller && grid.current ? grid.current.getBoundingClientRect().top - scroller.getBoundingClientRect().top : 0;
     setHover({ key: n.key, roomAbove: Math.max(0, Math.floor(room / LH)) });
-    onHover(n.kind === 'leaf' ? n.id : null);
+    onHover(isTarget(n) ? n.id : null);
   };
   const leave = () => {
     setHover(null);
@@ -138,7 +149,7 @@ export function AsciiTreeView({ tree, highlight, onHover, onJump, view = 'tree',
       for (const { key, d } of layout.paths[id] ?? []) m.set(key, Math.min(d, m.get(key) ?? Infinity));
     };
     highlight.forEach(add);
-    if (hovered?.kind === 'leaf') add(hovered.id);
+    if (hovered?.kind === 'leaf' || hovered?.kind === 'root') add(hovered.id);
     if (hovered?.kind === 'branch') {
       add(hovered.id);
       add(`sub:${hovered.id}`);
@@ -150,9 +161,9 @@ export function AsciiTreeView({ tree, highlight, onHover, onJump, view = 'tree',
     const s = new Set<string>();
     if (!layout) return s;
     for (const n of layout.nodes) {
-      if (n.kind === 'leaf' && highlight.has(n.id)) {
+      if (isTarget(n) && highlight.has(n.id)) {
         s.add(n.key);
-        s.add(`n:${n.branchId}`);
+        if (n.branchId) s.add(`n:${n.branchId}`);
       }
     }
     if (hovered) {
@@ -163,7 +174,7 @@ export function AsciiTreeView({ tree, highlight, onHover, onJump, view = 'tree',
     return s;
   }, [layout, highlight, hovered]);
 
-  const focusNode = hovered ?? layout?.nodes.find((n) => n.kind === 'leaf' && highlight.has(n.id)) ?? null;
+  const focusNode = hovered ?? layout?.nodes.find((n) => isTarget(n) && highlight.has(n.id)) ?? null;
   const focusing = lit.size > 0 || hovered !== null;
 
   /* ───── Cursor: nearby wood leans away ───── */
@@ -368,8 +379,9 @@ export function AsciiTreeView({ tree, highlight, onHover, onJump, view = 'tree',
           );
           const left = n.side > 0 ? n.c : n.c - 1 - chars.length;
           const isHover = hovered?.key === n.key;
-          const isHl = n.kind === 'leaf' && highlight.has(n.id);
+          const isHl = isTarget(n) && highlight.has(n.id);
           const mode = MODE_META[scoreToMode(n.score)].label;
+          const more = n.kind === 'more';
           return (
             <button
               key={n.key}
@@ -377,22 +389,30 @@ export function AsciiTreeView({ tree, highlight, onHover, onJump, view = 'tree',
                 if (el) nodeEls.current.set(n.key, el);
                 else nodeEls.current.delete(n.key);
               }}
-              data-leaf={n.kind === 'leaf' ? n.id : undefined}
+              data-leaf={isTarget(n) ? n.id : undefined}
               onKeyDown={(e) => onKey(n, e)}
               className={`at-node k-${n.kind}${isHover ? ' is-hover' : ''}${isHl ? ' is-hl' : ''}${related.has(n.key) ? ' rel' : ''}`}
               style={{ left: `${left}ch`, top: n.r * LH } as CSSProperties}
               aria-label={
-                n.kind === 'leaf'
-                  ? `${n.fullLabel}: ${mode}, ${n.count} message${n.count === 1 ? '' : 's'}. Jump to message`
-                  : `${n.fullLabel}: ${n.count} concept${n.count === 1 ? '' : 's'}, ${pct(n.score)}% your thinking`
+                more
+                  ? n.fullLabel.startsWith('▾')
+                    ? 'Show fewer'
+                    : `Show ${n.fullLabel.replace('▸ ', '')}`
+                  : n.prompt
+                    ? `${n.fullLabel}: ${mode}. Jump to the prompt`
+                    : n.kind === 'leaf'
+                      ? `${n.fullLabel}: ${mode}, ${n.count} message${n.count === 1 ? '' : 's'}. Jump to message`
+                      : `${n.fullLabel}: ${n.count} concept${n.count === 1 ? '' : 's'}, ${pct(n.score)}% your thinking`
               }
               onMouseEnter={() => enter(n)}
               onMouseLeave={leave}
               onFocus={() => enter(n)}
               onBlur={leave}
-              onClick={() => n.messageId && onJump(n.messageId, n.id)}
+              onClick={() => (more ? toggle(n.id) : n.messageId && onJump(n.messageId, n.id))}
             >
-              {n.side > 0 ? (
+              {more ? (
+                label
+              ) : n.side > 0 ? (
                 <>
                   {glyph} {label}
                 </>
@@ -405,6 +425,7 @@ export function AsciiTreeView({ tree, highlight, onHover, onJump, view = 'tree',
           );
         })}
 
+        {layout.title.text && (
         <div className="at-title" style={{ left: `${layout.title.c}ch`, top: layout.title.r * LH }} aria-hidden="true">
           {[...layout.title.text].map((ch, i) => (
             <span key={i} style={{ animationDelay: `${i * step * 0.9}ms` }}>
@@ -418,6 +439,7 @@ export function AsciiTreeView({ tree, highlight, onHover, onJump, view = 'tree',
             ▍
           </span>
         </div>
+        )}
         <div
           className="at-meta"
           style={{ left: `${layout.meta.c}ch`, top: layout.meta.r * LH, animationDelay: `${delayOf.get('meta') ?? 0}ms` }}
@@ -427,11 +449,11 @@ export function AsciiTreeView({ tree, highlight, onHover, onJump, view = 'tree',
         </div>
 
         {bursts.map((b) => {
-          const n = layout.nodes.find((x) => x.kind === 'leaf' && x.id === b.nodeId);
+          const n = layout.nodes.find((x) => isTarget(x) && x.id === b.nodeId);
           return n ? <Sparks key={b.id} node={n} delay={b.delay} /> : null;
         })}
 
-        {hovered && hover && (
+        {hovered && hover && hovered.kind !== 'more' && (
           <NodeCard
             key={hovered.key}
             node={hovered}
@@ -507,8 +529,19 @@ function NodeCard({
   const branch = tree.branches.find((b) => b.id === node.branchId);
   const fading =
     keep >= 0.995 ? [] : keep < FALLEN ? ['likely forgotten — revisit it'] : [`~${pct(keep)}% likely remembered`];
-  const body =
-    node.kind === 'leaf'
+  const follow = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const body = node.prompt
+    ? [
+        `${G} ${MODE_META[scoreToMode(node.score)].label.toLowerCase()}`,
+        node.kind === 'root'
+          ? `tree root · ${follow(node.count, 'branch', 'branches')}`
+          : node.kind === 'branch'
+            ? `branch · ${follow(node.count, 'follow-up', 'follow-ups')}`
+            : `follow-up of ${branch?.label.toLowerCase() ?? ''}`,
+        ...fading,
+        '→ click to jump to the prompt',
+      ]
+    : node.kind === 'leaf'
       ? [
           `${G} ${MODE_META[scoreToMode(node.score)].label.toLowerCase()}`,
           `${branch?.label.toLowerCase() ?? ''} · ${node.count} message${node.count === 1 ? '' : 's'}`,
@@ -527,7 +560,13 @@ function NodeCard({
   let row: number;
   let left: number;
   let from: string;
-  if (node.kind === 'leaf') {
+  if (node.kind === 'root') {
+    // The root sits at the bottom (tree) or the top (outline): open away from the edge.
+    const above = node.r - h >= -roomAbove;
+    row = above ? node.r - h : node.r + 1;
+    left = clampX(node.c);
+    from = above ? 'inset(100% 100% 0 0)' : 'inset(0 100% 100% 0)';
+  } else if (node.kind === 'leaf') {
     const above = node.r - h >= -roomAbove;
     const rightward = node.side > 0;
     row = above ? node.r - h : node.r + 1;
@@ -585,7 +624,7 @@ function NodeCard({
 /** A leaf's retention, or a branch's average over its leaves. */
 function nodeRetention(n: TreeNode, retention: Map<string, number> | undefined, tree: TreeData): number {
   if (!retention) return 1;
-  if (n.kind === 'leaf') return retention.get(n.id) ?? 1;
+  if (n.kind === 'leaf' || n.prompt) return retention.get(n.id) ?? 1;
   const b = tree.branches.find((x) => x.id === n.id);
   if (!b?.leaves.length) return 1;
   return b.leaves.reduce((s, l) => s + (retention.get(l.id) ?? 1), 0) / b.leaves.length;

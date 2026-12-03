@@ -88,12 +88,22 @@ export interface Leaf {
   refs?: LeafRef[];
   /** Touched in the active chat. */
   here?: boolean;
+  /** M3 trees (ADR-18): the concepts the prompt touched (cross-links between trees go through them). */
+  conceptIds?: string[];
+  /** M3 fold variant: the item sits behind its list's "▸ more" row. */
+  folded?: boolean;
+  /** Render only: this is a list's "▸ more" row; the value is the list it opens (`asciiTree.ts`). */
+  more?: string;
 }
 
 export interface Branch {
   id: string;
   label: string;
   leaves: Leaf[];
+  /** M3 trees (ADR-18): the branch is itself a prompt, drawn with its own glyph and clickable. */
+  node?: Leaf;
+  /** Render only: this is the root list's "▸ more" row; the value is the list it opens. */
+  more?: string;
 }
 
 export interface TreeData {
@@ -105,6 +115,10 @@ export interface TreeData {
   /** Touched by the active chat (or the active chat's subject tree). */
   live?: boolean;
   branches: Branch[];
+  /** M3 trees (ADR-18): the root prompt (the tree's title is its title). Legacy concept trees have none. */
+  root?: Leaf;
+  /** M3 trees: the chat it belongs to and the fold variant's items per list (if any). */
+  m3?: { conversationId: string; visible?: number };
 }
 
 export interface Grove {

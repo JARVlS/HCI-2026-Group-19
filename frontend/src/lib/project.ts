@@ -7,12 +7,35 @@ import type { Branch, Leaf, LeafRef, TreeData } from './types';
  * designs consume (IMPLEMENTATION_PLAN.md, ADR-2). Pure selectors; nothing here is stored.
  *
  *   branch = direct child of the tree's root; leaves hanging directly on the root go to the
- *            fallback branch `other` ("Side questions")
+ *            fallback branch `other`, named after its leaves ("Dropout & loss function"), never a
+ *            generic "Side questions" (ADR-18)
  *   leaf   = every attempted descendant, flattened onto its branch; leaf.id = concept id
  *   order  = by first attempt, so the tree grows in the order concepts came up
  */
 
-export const OTHER_BRANCH = { id: 'other', label: 'Side questions' };
+/** The fallback branch's id. Its label comes from its leaves (`otherLabel`); stored data is unchanged. */
+export const OTHER_BRANCH = { id: 'other' };
+
+/** A name for the fallback branch, derived from what hangs on it: "Dropout", "Dropout & loss function", "Dropout, loss function & 2 more". */
+export function otherLabel(labels: string[]): string {
+  const [a, b] = labels;
+  if (!a) return 'Loose concepts';
+  const low = (x: string) => (/^[A-Z][a-z]/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x);
+  if (!b) return a;
+  if (labels.length === 2) return `${a} & ${low(b)}`;
+  const two = `${a}, ${low(b)} & ${labels.length - 2} more`;
+  return two.length <= 34 ? two : `${a} & ${labels.length - 1} more`;
+}
+
+/** Every node of a tree that stands for something: an M3 tree's root and branch prompts, and every leaf. */
+export function treeNodes(t: TreeData): Leaf[] {
+  const out: Leaf[] = t.root ? [t.root] : [];
+  for (const b of t.branches) {
+    if (b.node) out.push(b.node);
+    out.push(...b.leaves);
+  }
+  return out;
+}
 
 /**
  * How much of the thinking on a concept was the user's (drives the leaf glyph).
@@ -97,7 +120,7 @@ export function projectTree(tree: KnowledgeTree, concepts: Record<Id, Concept>, 
 
   const branches: Branch[] = treeLeaves(tree, concepts, live, membership).map(({ branchId, conceptIds }) => ({
     id: branchId,
-    label: branchId === OTHER_BRANCH.id ? OTHER_BRANCH.label : (concepts[branchId]?.label ?? branchId),
+    label: branchId === OTHER_BRANCH.id ? otherLabel(conceptIds.map((id) => concepts[id].label)) : (concepts[branchId]?.label ?? branchId),
     leaves: conceptIds.map(leafOf),
   }));
 
@@ -140,6 +163,8 @@ export type CrossRoots = Map<Id, Map<Id, Root[]>>;
 /**
  * Roots between trees: prerequisite/related edges between leaves of different trees, split
  * provenance, and chats that grew both trees. Matched by concept id, never by label.
+ * M3 trees (ADR-18): a node is a prompt, so it connects through the concepts the prompt touched
+ * (`Leaf.conceptIds`): an edge from one of them, or the same concept touched in the other tree.
  */
 export function crossRoots(
   forest: TreeData[],
@@ -148,8 +173,21 @@ export function crossRoots(
   attempts: ConceptAttempt[] = [],
   conversations: Record<Id, Conversation> = {},
 ): CrossRoots {
-  const leafTree = new Map<Id, Id>();
-  for (const t of forest) for (const b of t.branches) for (const l of b.leaves) leafTree.set(l.id, t.id);
+  /** concept id → tree id → the node that stands for it there. */
+  const conceptAt = new Map<Id, Map<Id, Id>>();
+  /** node id → tree id. */
+  const nodeTree = new Map<Id, Id>();
+  const conceptsOf = (l: Leaf) => l.conceptIds ?? [l.id];
+  for (const t of forest) {
+    for (const l of treeNodes(t)) {
+      nodeTree.set(l.id, t.id);
+      for (const c of conceptsOf(l)) {
+        const m = conceptAt.get(c) ?? new Map<Id, Id>();
+        if (!m.has(t.id)) m.set(t.id, l.id);
+        conceptAt.set(c, m);
+      }
+    }
+  }
   const adj = new Map<Id, Id[]>();
   for (const e of edges) {
     adj.set(e.fromId, [...(adj.get(e.fromId) ?? []), e.toId]);
@@ -158,25 +196,32 @@ export function crossRoots(
   const treeById = new Map(trees.map((t) => [t.id, t]));
   const titleOf = (id: Id) => forest.find((t) => t.id === id)?.title ?? id;
 
-  // Chats that touched leaves in more than one tree.
+  // Chats that grew more than one tree: through their attempts (a prompt in an M3 tree counts
+  // for that tree), and every M3 tree for its own chat.
   const chatTrees = new Map<Id, Set<Id>>();
+  const grew = (conv: Id, t: Id) => chatTrees.set(conv, (chatTrees.get(conv) ?? new Set()).add(t));
   for (const a of liveAttempts(attempts)) {
-    const t = leafTree.get(a.conceptId);
-    if (!t) continue;
-    chatTrees.set(a.conversationId, (chatTrees.get(a.conversationId) ?? new Set()).add(t));
+    const t = nodeTree.get(a.messageId) ?? (conceptAt.get(a.conceptId)?.size === 1 ? [...conceptAt.get(a.conceptId)!.keys()][0] : nodeTree.get(a.conceptId));
+    if (t) grew(a.conversationId, t);
   }
+  for (const t of forest) if (t.m3) grew(t.m3.conversationId, t.id);
 
   const out: CrossRoots = new Map();
   for (const a of forest) {
-    const mine = a.branches.flatMap((b) => b.leaves);
+    const mine = treeNodes(a);
     const row = new Map<Id, Root[]>();
     for (const b of forest) {
       if (a === b) continue;
       const roots: Root[] = [];
       for (const l of mine) {
-        for (const other of adj.get(l.id) ?? []) {
-          if (leafTree.get(other) !== b.id || roots.some((r) => r.fromLeafId === l.id && r.toLeafId === other)) continue;
-          roots.push({ label: l.label, kind: 'edge', fromLeafId: l.id, toLeafId: other });
+        for (const c of conceptsOf(l)) {
+          // An edge to a concept in b; for a prompt node also the same concept touched in b.
+          const targets = [...(adj.get(c) ?? []), ...(l.conceptIds ? [c] : [])];
+          for (const other of targets) {
+            const to = conceptAt.get(other)?.get(b.id);
+            if (!to || to === l.id || roots.some((r) => r.fromLeafId === l.id && r.toLeafId === to)) continue;
+            roots.push({ label: l.label, kind: 'edge', fromLeafId: l.id, toLeafId: to });
+          }
         }
       }
       const ta = treeById.get(a.id);

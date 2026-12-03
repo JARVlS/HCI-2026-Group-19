@@ -3,6 +3,9 @@ import { prefersReducedMotion } from '../../lib/hooks';
 import { MODE_META, mean, pct } from '../../lib/modes';
 import { guessScoreWords, messageScoreWords, scoreView, type ScoreView, type ScoreWord } from '../../lib/scores';
 import { cut } from '../../lib/events';
+import type { Message } from '../../lib/domain';
+import { brushIds } from '../../lib/m3/project';
+import { treeNodes } from '../../lib/project';
 import { useStore } from '../../lib/store';
 import type { ChatMessage, Classification, Evidence, Mode } from '../../lib/types';
 import { Md, parseMd } from './Md';
@@ -114,7 +117,7 @@ function GrewTrees() {
         <span key={t.id}>
           {i > 0 && <span className="a-dim"> · </span>}
           <button className="a-grew-tree" onClick={() => navigate({ kind: 'forest', treeId: t.id }, { via: 'click' })} title={`open “${lower(t.title)}” in the forest`}>
-            <G score={mean(t.branches.flatMap((b) => b.leaves.map((l) => l.score)))} /> {lower(t.title)}
+            <G score={mean(treeNodes(t).map((l) => l.score))} /> {lower(t.title)}
           </button>
         </span>
       ))}
@@ -148,15 +151,17 @@ function LoadError({ error }: { error: string }) {
 
 /** Brushing: hovering a message lights its leaves, and the link overlay draws a line to them. A rest on any message is logged. */
 function useBrush(m: ChatMessage) {
-  const { state, dispatch, track } = useStore();
+  const { state, dispatch, track, messages } = useStore();
   const { setLink, restOn } = useUi();
-  const on = state.settings.enabled && m.conceptIds.length > 0;
+  // An M3 prompt lights its own node (a reply its prompt's); older messages their concepts.
+  const ids = brushIds(m as Message, messages);
+  const on = state.settings.enabled && ids.length > 0;
   return {
-    related: state.settings.enabled && m.conceptIds.some((id) => state.ui.highlight.includes(id)),
+    related: state.settings.enabled && ids.some((id) => state.ui.highlight.includes(id)),
     onMouseEnter: () => {
       restOn('message', m.id, () => track({ type: 'message_rest', payload: { messageId: m.id, role: m.role } }));
       if (!on) return;
-      dispatch({ type: 'highlight', ids: m.conceptIds });
+      dispatch({ type: 'highlight', ids });
       setLink({ kind: 'message', id: m.id });
     },
     onMouseLeave: () => {

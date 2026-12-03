@@ -1,5 +1,5 @@
 import { mean, pct } from './modes';
-import type { TreeData } from './types';
+import type { Branch, Leaf, TreeData } from './types';
 
 /* ───────────────────────── ASCII tree ─────────────────────────
  *
@@ -36,7 +36,11 @@ export interface Wood {
 export interface TreeNode {
   key: string;
   id: string;
-  kind: 'leaf' | 'branch';
+  /**
+   * leaf · branch · root (an M3 tree's root prompt, drawn where the title is) · more (the M3 fold
+   * variant's "▸ more" row of a list; `id` is the list it opens).
+   */
+  kind: 'leaf' | 'branch' | 'root' | 'more';
   branchId: string;
   r: number;
   /** Column of the glyph. */
@@ -51,6 +55,8 @@ export interface TreeNode {
   messageId?: string;
   /** Leaves: messages that touched the concept. Branches: number of leaves. */
   count: number;
+  /** An M3 prompt (root, branch or leaf): it has a message of its own and its own label. */
+  prompt?: boolean;
 }
 
 export interface PathStep {
@@ -91,6 +97,35 @@ const span = (w: number): [number, number] => (w === 3 ? [-1, 1] : w === 2 ? [0,
 
 /** Trunk width at relative height t (0 = ground, 1 = crown): thick at the base, thin at the top. */
 const taper = (base: number, t: number) => (base === 3 ? (t < 0.45 ? 3 : t < 0.75 ? 2 : 1) : base === 2 ? (t < 0.6 ? 2 : 1) : 1);
+
+/* ───────────── M3 trees (ADR-18) ───────────── */
+
+/** Everything a tree's meta line counts: an M3 tree's prompts, or a concept tree's leaves. */
+function counted(tree: TreeData): { scores: number[]; noun: string } {
+  if (!tree.root) return { scores: tree.branches.flatMap((b) => b.leaves.map((l) => l.score)), noun: 'concept' };
+  const all: Leaf[] = [tree.root, ...tree.branches.flatMap((b) => [...(b.node ? [b.node] : []), ...b.leaves])];
+  return { scores: all.map((l) => l.score), noun: 'prompt' };
+}
+
+/**
+ * The M3 fold variant: items past the visible ones hide behind a "▸ n more" row, unless their list
+ * is in `expanded` (then a "▾ less" row closes it again). List ids: the tree id for its branches, a
+ * branch id for its leaves.
+ */
+export function foldTree(tree: TreeData, expanded: ReadonlySet<string> = new Set()): TreeData {
+  if (!tree.m3?.visible) return tree;
+  const row = (list: string, n: number) => ({ id: `more:${list}`, label: expanded.has(list) ? '▾ less' : `▸ ${n} more`, more: list });
+  const branches: Branch[] = [];
+  const hidden = tree.branches.filter((b) => b.node?.folded);
+  for (const b of tree.branches) {
+    if (b.node?.folded && !expanded.has(tree.id)) continue;
+    const off = b.leaves.filter((l) => l.folded);
+    const leaves: Leaf[] = !off.length ? b.leaves : [...(expanded.has(b.id) ? b.leaves : b.leaves.filter((l) => !l.folded)), { ...row(b.id, off.length), score: 0 }];
+    branches.push({ ...b, leaves });
+  }
+  if (hidden.length) branches.push({ ...row(tree.id, hidden.length), leaves: [] });
+  return { ...tree, branches };
+}
 
 interface Placed {
   wood: Wood[];
@@ -190,17 +225,19 @@ function place(tree: TreeData, reach: number, t0: number): Placed {
     const tNode = t0 + ha + (flat + 2) * 0.8;
     nodes.push({
       key: `n:${b.id}`,
-      id: b.id,
-      kind: 'branch',
+      id: b.more ?? b.id,
+      kind: b.more ? 'more' : 'branch',
       branchId: b.id,
       r: nr,
       c: nc,
       side: s,
-      score: mean(b.leaves.map((x) => x.score)),
+      score: b.node ? b.node.score : mean(b.leaves.map((x) => x.score)),
       label: b.label,
       fullLabel: b.label,
       t: tNode,
-      count: b.leaves.length,
+      messageId: b.node?.messageId,
+      count: b.leaves.filter((l) => !l.more).length,
+      prompt: Boolean(b.node) || undefined,
     });
 
     // The way down: limb, trunk from the attachment to the ground, then the roots.
@@ -225,8 +262,8 @@ function place(tree: TreeData, reach: number, t0: number): Placed {
       twigs.push(key);
       nodes.push({
         key: `n:${leaf.id}`,
-        id: leaf.id,
-        kind: 'leaf',
+        id: leaf.more ?? leaf.id,
+        kind: leaf.more ? 'more' : 'leaf',
         branchId: b.id,
         r: nr - 2 - 2 * j,
         c,
@@ -237,6 +274,7 @@ function place(tree: TreeData, reach: number, t0: number): Placed {
         t: tNode + 2 + 2 * j,
         messageId: leaf.messageId,
         count: leaf.count ?? 1,
+        prompt: Boolean(tree.root) || undefined,
       });
       const own = [...twigs].reverse().map((k, i) => ({ key: k, d: 1 + i * 2 }));
       const off = twigs.length * 2;
@@ -259,9 +297,13 @@ function place(tree: TreeData, reach: number, t0: number): Placed {
   return { wood, nodes, paths, needL, needR };
 }
 
-/** Lay out `tree` in `cols` characters. Returns null for a tree without branches. */
-export function asciiTree(tree: TreeData, cols: number): AsciiTree | null {
-  if (!tree.branches.length) return null;
+/**
+ * Lay out `tree` in `cols` characters. Returns null for a tree without branches (an M3 tree with
+ * only its root prompt is laid out: a seedling with its title). `expanded`: the fold variant's open lists.
+ */
+export function asciiTree(given: TreeData, cols: number, expanded?: ReadonlySet<string>): AsciiTree | null {
+  const tree = foldTree(given, expanded);
+  if (!tree.branches.length && !tree.root) return null;
   const title = tree.title.toLowerCase();
   const t0 = title.length * 0.45 + 1; // the title types itself first
 
@@ -289,14 +331,35 @@ export function asciiTree(tree: TreeData, cols: number): AsciiTree | null {
     return { ...n, r: row(n.r), c, label };
   });
 
-  const leaves = tree.branches.flatMap((b) => b.leaves.map((l) => l.score));
-  const score = mean(leaves);
-  const count = leaves.length;
-  const metaText = `${count} concept${count === 1 ? '' : 's'} · ${pct(score)}% your thinking`;
+  const { scores, noun } = counted(given);
+  const score = mean(scores);
+  const count = scores.length;
+  const metaText = `${count} ${noun}${count === 1 ? '' : 's'} · ${pct(score)}% your thinking`;
   const center = (text: string) => Math.max(0, Math.min(cols - text.length, T - Math.floor(text.length / 2)));
 
-  const maxT = Math.max(...wood.map((w) => w.t), ...nodes.map((n) => n.t + 1 + n.label.length * 0.35));
   const titleRow = row(ROOT_DEPTH + 1);
+  // An M3 tree's root is a prompt: its glyph and title sit where the title is, and it is clickable.
+  if (tree.root) {
+    const label = tree.root.label.length > cols - 3 ? `${tree.root.label.slice(0, cols - 4)}…` : tree.root.label;
+    nodes.push({
+      key: `n:${tree.root.id}`,
+      id: tree.root.id,
+      kind: 'root',
+      branchId: '',
+      r: titleRow,
+      c: center(`${label}xx`),
+      side: 1,
+      score: tree.root.score,
+      label,
+      fullLabel: tree.root.label,
+      t: t0 - title.length * 0.45,
+      messageId: tree.root.messageId,
+      count: tree.branches.filter((b) => !b.more).length,
+      prompt: true,
+    });
+    p.paths[tree.root.id] = p.wood.filter((w) => w.kind === 'root' || (w.kind === 'trunk' && w.r === 0)).map((w) => ({ key: w.key, d: w.r + 1 }));
+  }
+  const maxT = Math.max(...wood.map((w) => w.t), ...nodes.map((n) => n.t + 1 + n.label.length * 0.35));
   return {
     view: 'tree',
     ground: row(0),
@@ -305,7 +368,7 @@ export function asciiTree(tree: TreeData, cols: number): AsciiTree | null {
     trunk: T,
     wood,
     nodes,
-    title: { r: titleRow, c: center(title), text: title },
+    title: { r: titleRow, c: center(title), text: tree.root ? '' : title },
     meta: { r: titleRow + 1, c: center(metaText), text: metaText, t: maxT + 1 },
     paths: p.paths,
     maxT: maxT + 1,
@@ -325,8 +388,9 @@ export function asciiTree(tree: TreeData, cols: number): AsciiTree | null {
  *
  *   4 concepts · 72% your thinking
  */
-export function asciiOutline(tree: TreeData, cols: number): AsciiTree | null {
-  if (!tree.branches.length) return null;
+export function asciiOutline(given: TreeData, cols: number, expanded?: ReadonlySet<string>): AsciiTree | null {
+  const tree = foldTree(given, expanded);
+  if (!tree.branches.length && !tree.root) return null;
   const title = tree.title.toLowerCase();
   const t0 = 1;
   const X = 1; // left margin
@@ -367,17 +431,19 @@ export function asciiOutline(tree: TreeData, cols: number): AsciiTree | null {
     paths[b.id] = down;
     nodes.push({
       key: `n:${b.id}`,
-      id: b.id,
-      kind: 'branch',
+      id: b.more ?? b.id,
+      kind: b.more ? 'more' : 'branch',
       branchId: b.id,
       r: br,
       c: X + 4,
       side: 1,
-      score: mean(b.leaves.map((x) => x.score)),
+      score: b.node ? b.node.score : mean(b.leaves.map((x) => x.score)),
       label: fit(b.label, X + 4),
       fullLabel: b.label,
       t: t0 + br * 1.1 + 0.6,
-      count: b.leaves.length,
+      messageId: b.node?.messageId,
+      count: b.leaves.filter((l) => !l.more).length,
+      prompt: Boolean(b.node) || undefined,
     });
 
     const elbows: string[] = [];
@@ -405,8 +471,8 @@ export function asciiOutline(tree: TreeData, cols: number): AsciiTree | null {
       sub.push({ key: lk(0), d: 1 + j }, { key: lk(1), d: 1 + j }, { key: lk(2), d: 1 + j });
       nodes.push({
         key: `n:${leaf.id}`,
-        id: leaf.id,
-        kind: 'leaf',
+        id: leaf.more ?? leaf.id,
+        kind: leaf.more ? 'more' : 'leaf',
         branchId: b.id,
         r: lr,
         c: X + 8,
@@ -417,16 +483,36 @@ export function asciiOutline(tree: TreeData, cols: number): AsciiTree | null {
         t: t0 + lr * 1.1 + 0.8,
         messageId: leaf.messageId,
         count: leaf.count ?? 1,
+        prompt: Boolean(tree.root) || undefined,
       });
     });
     paths[`sub:${b.id}`] = sub;
     r = br + 1 + b.leaves.length;
   });
 
-  const leaves = tree.branches.flatMap((b) => b.leaves.map((l) => l.score));
-  const score = mean(leaves);
-  const count = leaves.length;
-  const metaText = `${count} concept${count === 1 ? '' : 's'} · ${pct(score)}% your thinking`;
+  const { scores, noun } = counted(given);
+  const score = mean(scores);
+  const count = scores.length;
+  const metaText = `${count} ${noun}${count === 1 ? '' : 's'} · ${pct(score)}% your thinking`;
+  if (tree.root) {
+    nodes.push({
+      key: `n:${tree.root.id}`,
+      id: tree.root.id,
+      kind: 'root',
+      branchId: '',
+      r: 0,
+      c: X,
+      side: 1,
+      score: tree.root.score,
+      label: fit(tree.root.label, X),
+      fullLabel: tree.root.label,
+      t: t0,
+      messageId: tree.root.messageId,
+      count: tree.branches.filter((b) => !b.more).length,
+      prompt: true,
+    });
+    paths[tree.root.id] = [];
+  }
   const maxT = Math.max(...wood.map((w) => w.t), ...nodes.map((n) => n.t + 1 + n.label.length * 0.35));
   return {
     view: 'outline',
@@ -436,7 +522,7 @@ export function asciiOutline(tree: TreeData, cols: number): AsciiTree | null {
     ground: null,
     wood,
     nodes,
-    title: { r: 0, c: X, text: title },
+    title: { r: 0, c: X, text: tree.root ? '' : title },
     meta: { r: r + 1, c: X, text: metaText, t: maxT + 1 },
     paths,
     maxT: maxT + 1,

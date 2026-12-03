@@ -9,6 +9,7 @@ import type { Concept, Id, Message } from '../../lib/domain';
 import { useStore } from '../../lib/store';
 import { useAccount } from '../../Welcome';
 import type { Mode, NudgeLevel, ProviderChoice, Theme } from '../../lib/types';
+import { treeNodes } from '../../lib/project';
 import { AsciiTreeView } from '../../shared/AsciiTreeView';
 import { useLeafJump } from './Chats';
 import { Squirrel, type Pose } from './Squirrel';
@@ -176,7 +177,7 @@ interface Tip {
 function useTips(): Tip[] {
   const { activeTree, send, busy, canQuiz, navigate } = useStore();
   const { days, setDays } = useUi();
-  const leaves = activeTree.branches.flatMap((b) => b.leaves);
+  const leaves = treeNodes(activeTree);
   const weakest = [...leaves].filter((l) => canQuiz(l.id)).sort((a, b) => a.score - b.score)[0];
   const tips: Tip[] = [];
   if (weakest && weakest.score < 1) {
@@ -266,14 +267,8 @@ function TreeSection() {
   const jump = useLeafJump();
   const wrap = useRef<HTMLDivElement>(null);
   const highlight = useMemo(() => new Set(state.ui.highlight), [state.ui.highlight]);
-  const messageOf = useMemo(
-    () => new Map(activeTree.branches.flatMap((b) => b.leaves.map((l) => [l.id, l.messageId] as const))),
-    [activeTree],
-  );
-  const keep = useMemo(
-    () => new Map(activeTree.branches.flatMap((b) => b.leaves.map((l) => [l.id, retention(l.score, days, l.count ?? 1)] as const))),
-    [activeTree, days],
-  );
+  const messageOf = useMemo(() => new Map(treeNodes(activeTree).map((l) => [l.id, l.messageId] as const)), [activeTree]);
+  const keep = useMemo(() => new Map(treeNodes(activeTree).map((l) => [l.id, retention(l.score, days, l.count ?? 1)] as const)), [activeTree, days]);
 
   // Semantic zoom: pinching out on the tree zooms out to the forest.
   useEffect(() => {
@@ -327,6 +322,7 @@ function TreeSection() {
             }
           }}
         />
+        <NotPlaced />
       </div>
       <footer className="a-tree-foot">
         <Scrubber days={days} setDays={setDays} />
@@ -340,6 +336,52 @@ function TreeSection() {
         </p>
       </footer>
     </section>
+  );
+}
+
+/**
+ * The active chat's prompts that are not in its tree (ADR-18): on their way ("placing"), a failed
+ * judge (with retry), or left out because the tree is full. Quiet, under the tree; nothing is lost.
+ */
+function NotPlaced() {
+  const { unplaced, retryPlacing, jumpTo } = useStore();
+  if (!unplaced.length) return null;
+  const full = unplaced.filter((m) => m.tree.status === 'full');
+  const failed = unplaced.filter((m) => m.tree.status === 'failed');
+  const placing = unplaced.filter((m) => m.tree.status === 'placing');
+  const name = (m: (typeof unplaced)[number]) => lower(m.tree.title ?? m.text.slice(0, 30));
+  const items = (ms: typeof unplaced) =>
+    ms.map((m, i) => (
+      <span key={m.id}>
+        {i > 0 && <span className="a-dim"> · </span>}
+        <button className="a-unplaced-item" onClick={() => jumpTo(m.id)} title="jump to the prompt">
+          {name(m)}
+        </button>
+      </span>
+    ));
+  return (
+    <div className="a-unplaced" aria-live="polite">
+      {placing.length > 0 && (
+        <p className="a-dim">
+          placing {placing.length} prompt{placing.length === 1 ? '' : 's'} in the tree…
+        </p>
+      )}
+      {failed.length > 0 && (
+        <p>
+          <span className="a-dim">not placed: the tree judge failed · </span>
+          {items(failed)}{' '}
+          <button className="a-btn" onClick={retryPlacing}>
+            retry
+          </button>
+        </p>
+      )}
+      {full.length > 0 && (
+        <p>
+          <span className="a-dim">not placed: tree full · </span>
+          {items(full)}
+        </p>
+      )}
+    </div>
   );
 }
 

@@ -11,6 +11,8 @@ import type { Id, ISO } from './domain';
 import { cut, eventsOf, type EventEnv, type UsageEvent } from './events';
 import { createLive, type Backend, type Live } from './live';
 import { locate } from './locate';
+import { isPlaced } from './m3/node';
+import { schedulePlacing } from './m3/placer';
 import { CHAT, initialView, routeOf, sameView, type NavVia, type View } from './nav';
 import { watchUsage } from './pageEvents';
 import { SESSION_KEY } from './session';
@@ -520,6 +522,26 @@ export function createApp(opts: AppOptions) {
       const s = store.getState();
       if (typeof s.session.boot === 'object') void live.boot();
       else void live.loadMessages(s.session.activeConversationId);
+    },
+
+    /** The M3 trees (ADR-18): place the active chat's prompts that wait (after a failed judge). */
+    retryPlacing() {
+      void schedulePlacing(deps(), store.getState().session.activeConversationId);
+    },
+
+    /**
+     * The student opened a prompt from a tree, outline or the forest: M3's revisit (it makes the
+     * prompt cheaper to reach and costlier to move from the next prompt on). Not the chat's newest
+     * prompt (that is what they are reading anyway); debounced in the reducer.
+     */
+    revisit(messageId: Id) {
+      const s = store.getState();
+      for (const list of Object.values(s.domain.messagesByConv)) {
+        const placed = list.filter(isPlaced);
+        if (!placed.some((m) => m.id === messageId)) continue;
+        if (placed.at(-1)?.id !== messageId) store.dispatch({ type: 'treeRevisit', messageId, at: now() });
+        return;
+      }
     },
 
     renameChat(title: string) {

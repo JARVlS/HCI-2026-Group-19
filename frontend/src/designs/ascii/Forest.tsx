@@ -56,17 +56,20 @@ function useForestData(days: number) {
     const infos: TreeInfo[] = forestTrees.map((tree) => {
       const live = Boolean(tree.live);
       const age = (live ? 0 : ageDays(tree.updatedAt, now)) + days;
-      const leaves = tree.branches.flatMap((b) =>
-        b.leaves.map((l) => ({
-          id: l.id,
-          label: l.label,
-          score: l.score,
-          count: l.count ?? 1,
-          keep: retention(l.score, age, l.count ?? 1),
-          messageId: l.messageId,
-          branch: b.label,
-        })),
-      );
+      // Every node: a concept tree's leaves; an M3 tree's prompts, root and branches included (ADR-18).
+      const nodes = [
+        ...(tree.root ? [{ l: tree.root, branch: tree.title }] : []),
+        ...tree.branches.flatMap((b) => [...(b.node ? [{ l: b.node, branch: tree.title }] : []), ...b.leaves.map((l) => ({ l, branch: b.label }))]),
+      ];
+      const leaves = nodes.map(({ l, branch }) => ({
+        id: l.id,
+        label: l.label,
+        score: l.score,
+        count: l.count ?? 1,
+        keep: retention(l.score, age, l.count ?? 1),
+        messageId: l.messageId,
+        branch,
+      }));
       return {
         tree,
         live,

@@ -14,7 +14,9 @@ import type { NavVia, View } from './nav';
 import type { App, NavOptions } from './app';
 import { conversationsOfTree, treeOfConcept, treesOfConversation } from './links';
 import { remoteBackend } from './live';
-import { crossRoots, projectForest, type CrossRoots } from './project';
+import { chatTrees, legacyAttempts, m3MessageIds, notPlaced, orderForPane, treeSignature } from './m3/project';
+import type { TreeMessage } from './m3/node';
+import { crossRoots, projectForest, treeNodes, type CrossRoots } from './project';
 import { session } from './session';
 import { activeConversation, activeMessages, isBusy, type State } from './state';
 import type { SyncStatus } from './sync';
@@ -153,6 +155,12 @@ interface Ctx {
   own: OwnControls;
   /** Usage log (`events.ts`): an event only the design knows. A no-op in the demo; never throws. */
   track: (e: UsageEvent) => void;
+  /** The active chat's prompts that are not in its tree (yet): placing, failed, or left out because it is full (ADR-18). */
+  unplaced: TreeMessage[];
+  /** Try the failed placements of the active chat again. */
+  retryPlacing: () => void;
+  /** The student opened a prompt from a tree (M3's revisit; debounced, counts at the next prompt). */
+  revisit: (messageId: Id) => void;
 }
 
 export interface OwnControls extends KeySnapshot {
@@ -217,52 +225,73 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
   const scoreDraft = useMemo(() => draftScoreFn(provider), [provider, canScore]);
 
   // Projections. They depend only on the domain entities, so streaming text does not recompute them.
+  // The M3 trees (ADR-18) live on the user messages: they recompute when a prompt's node, label or
+  // concepts change (`treeSignature`), not with every streamed character of a reply.
   const { concepts, attempts, trees, edges, conversations } = state.domain;
   const activeId = state.session.activeConversationId;
+  const signature = treeSignature(state.domain.messagesByConv);
+  const treeMessages = useMemo(() => state.domain.messagesByConv, [signature]); // eslint-disable-line react-hooks/exhaustive-deps
   const graph = useMemo(() => {
     const membership = treeOfConcept(trees, concepts);
     const conv = conversations[activeId];
-    const touched = treesOfConversation(activeId, { attempts, membership });
+    // Prompts placed by M3 are not also leaves of the concept trees.
+    const legacy = legacyAttempts(attempts, m3MessageIds(treeMessages));
+    const touched = treesOfConversation(activeId, { attempts: legacy, membership });
+    // Concept trees that lost every leaf to the M3 trees are not shown.
+    const projected = projectForest(trees, concepts, legacy, { conversationId: activeId }).filter((t) => t.branches.length);
+    const m3ByChat = new Map(Object.values(conversations).map((c) => [c.id, chatTrees(c, treeMessages[c.id] ?? [], c.id === activeId)]));
+    const mine = orderForPane(m3ByChat.get(activeId) ?? [], treeMessages[activeId] ?? []);
+    const touchedLegacy = touched.filter((id) => projected.some((t) => t.id === id));
     // A chat that has not grown anything yet shows its subject's most recent tree.
-    const home = touched.length
-      ? touched
-      : trees
-          .filter((t) => conv?.subjectId && t.groveId === conv.subjectId)
-          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-          .slice(0, 1)
-          .map((t) => t.id);
-    const forestTrees = projectForest(trees, concepts, attempts, { conversationId: activeId, liveTreeIds: home });
+    const fallback =
+      mine.length || touchedLegacy.length
+        ? []
+        : projected
+            .filter((t) => conv?.subjectId && t.grove === conv.subjectId)
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+            .slice(0, 1)
+            .map((t) => t.id);
+    const live = new Set([...touchedLegacy, ...fallback]);
+    const forestTrees = [...projected.map((t) => (live.has(t.id) ? { ...t, live: true } : t)), ...[...m3ByChat.values()].flat()];
     const byId = new Map(forestTrees.map((t) => [t.id, t]));
-    const activeTrees = home.flatMap((id) => byId.get(id) ?? []);
-    const grownTrees = touched.flatMap((id) => byId.get(id) ?? []);
+    const grownTrees = [...mine, ...touchedLegacy.flatMap((id) => byId.get(id) ?? [])];
+    const activeTrees = grownTrees.length ? grownTrees : fallback.flatMap((id) => byId.get(id) ?? []);
+    const groveIds = new Set(forestTrees.map((t) => t.grove));
     const groves: Grove[] = Object.values(concepts)
-      .filter((c) => c.kind === 'subject' && !c.deletedAt && trees.some((t) => t.groveId === c.id))
+      .filter((c) => c.kind === 'subject' && !c.deletedAt && groveIds.has(c.id))
       .map((c) => ({ id: c.id, label: c.label }));
-    if (trees.some((t) => !t.groveId)) groves.push({ id: 'other', label: 'Other' });
+    if (groveIds.has('other')) groves.push({ id: 'other', label: 'Other' });
 
-    // Leaf scores by concept, and per chat the leaves it touched in each tree (its crowns).
+    // Node scores by id, and per chat the nodes it touched in each tree (its crowns).
     const score = new Map<Id, number>();
     const crowns = new Map<Id, Crown[]>();
     for (const t of forestTrees) {
-      const mine = new Map<Id, number[]>();
-      for (const l of t.branches.flatMap((b) => b.leaves)) {
+      const mineIn = new Map<Id, number[]>();
+      for (const l of treeNodes(t)) {
         score.set(l.id, l.score);
-        for (const c of new Set((l.refs ?? []).map((r) => r.conversationId))) mine.set(c, [...(mine.get(c) ?? []), l.score]);
+        for (const c of new Set((l.refs ?? []).map((r) => r.conversationId))) mineIn.set(c, [...(mineIn.get(c) ?? []), l.score]);
       }
-      for (const [c, scores] of mine) crowns.set(c, [...(crowns.get(c) ?? []), { treeId: t.id, title: t.title, scores }]);
+      for (const [c, scores] of mineIn) crowns.set(c, [...(crowns.get(c) ?? []), { treeId: t.id, title: t.title, scores }]);
     }
 
     const chats = new Map<DayGroup, ChatListItem[]>();
     for (const c of Object.values(conversations).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
       const g = dayGroup(c.updatedAt);
-      const treeId = treesOfConversation(c.id, { attempts, membership })[0] ?? (c.id === activeId ? (home[0] ?? null) : null);
+      const own = c.id === activeId ? activeTrees[0]?.id : (m3ByChat.get(c.id)?.[0]?.id ?? treesOfConversation(c.id, { attempts: legacy, membership })[0]);
+      const treeId = own ?? null;
       chats.set(g, [...(chats.get(g) ?? []), { id: c.id, title: c.title, updatedAt: c.updatedAt, treeId, crowns: crowns.get(c.id) ?? [], active: c.id === activeId }]);
     }
-    const grownIn = (treeId: Id): GrownIn[] =>
-      conversationsOfTree(treeId, { attempts, membership }).flatMap((g) => {
+    const grownIn = (treeId: Id): GrownIn[] => {
+      const t = byId.get(treeId);
+      if (t?.m3) {
+        const c = conversations[t.m3.conversationId];
+        return c ? [{ id: c.id, title: c.title, lastAt: t.updatedAt, scores: treeNodes(t).map((l) => l.score) }] : [];
+      }
+      return conversationsOfTree(treeId, { attempts: legacy, membership }).flatMap((g) => {
         const c = conversations[g.conversationId];
         return c ? [{ id: c.id, title: c.title, lastAt: g.lastAt, scores: g.conceptIds.flatMap((id) => score.get(id) ?? []) }] : [];
       });
+    };
     return {
       forestTrees,
       activeTrees,
@@ -273,7 +302,8 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
       chats: [...chats.entries()].map(([label, items]) => ({ label, items })),
       grownIn,
     };
-  }, [concepts, attempts, trees, edges, conversations, activeId]);
+  }, [concepts, attempts, trees, edges, conversations, activeId, treeMessages]);
+  const unplaced = useMemo(() => notPlaced(treeMessages[activeId] ?? []), [treeMessages, activeId]);
 
   const conversation = activeConversation(state) ?? { id: activeId, title: 'New chat', subjectId: null, studyMode: false, createdAt: '', updatedAt: '' };
   const messages = activeMessages(state);
@@ -320,8 +350,11 @@ export function StoreProvider({ children, provider: given }: { children: ReactNo
       endTour: app.endTour,
       own,
       track: app.track,
+      unplaced,
+      retryPlacing: app.retryPlacing,
+      revisit: app.revisit,
     }),
-    [app, state, choice, sync, conversation, messages, busy, activeTree, graph, provider, canQuiz, scoreDraft, filter, own],
+    [app, state, choice, sync, conversation, messages, busy, activeTree, graph, provider, canQuiz, scoreDraft, filter, own, unplaced],
   );
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
