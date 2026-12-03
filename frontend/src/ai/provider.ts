@@ -1,5 +1,6 @@
 import type { Id, Mode, ProviderKind } from '../lib/domain';
 import type { NudgeLevel } from '../lib/types';
+import type { QuizCard, Suggestions } from './schemas/squirrel';
 import type { TurnAnalysis } from './schemas/turnAnalysis';
 
 /**
@@ -15,7 +16,7 @@ export interface Provider {
   label: string;
   /** Stream an assistant reply. Resolves when the reply is complete; rejects on error or abort. */
   chat(req: ChatRequest, onDelta: (text: string) => void, signal: AbortSignal): Promise<ChatResult>;
-  /** Structured output for one task (M1: `analyze`; M3/M4 add `tree` and `quiz`). */
+  /** Structured output for one task (`analyze`; the squirrel's `suggest` and `quiz`; M4 adds `tree`). */
   json<K extends JsonTask>(task: K, input: JsonTasks[K]['input'], signal: AbortSignal): Promise<JsonTasks[K]['output']>;
   /**
    * A rating by a fast model, G-Eval style: the model answers with one digit of a scale, and the
@@ -77,8 +78,27 @@ export interface AnalyzeInput {
   subjectId: Id | null;
 }
 
+/** The squirrel's ideas: the last few messages of the chat, never the draft. */
+export interface SuggestInput {
+  recent: { role: 'user' | 'assistant'; text: string }[];
+}
+
+/** One recall question about one leaf, or about a topic the student named. */
+export interface QuizInput {
+  /** null: a topic that is not on a tree. */
+  leafId: Id | null;
+  label: string;
+  /** The tree the leaf is on. */
+  topic: string | null;
+  /** The exchange that grew the leaf, when its messages are loaded; else none. */
+  context: { role: 'user' | 'assistant'; text: string }[];
+}
+
 export interface JsonTasks {
   analyze: { input: AnalyzeInput; output: TurnAnalysis };
+  /** Both go to the backend as task `quiz` (a weak model; prompts in `prompts/squirrel.ts`). */
+  suggest: { input: SuggestInput; output: Suggestions };
+  quiz: { input: QuizInput; output: QuizCard };
 }
 
 /** The questions `score` answers. */

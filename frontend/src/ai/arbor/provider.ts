@@ -3,8 +3,10 @@ import { session as browserSession, type Session } from '../../lib/session';
 import { ANALYZE_SYSTEM, analyzeMessage } from '../prompts/analyze';
 import { chatMessages, chatSystem } from '../prompts/chat';
 import { scaleScore, scorePrompt } from '../prompts/score';
-import type { ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, ScoreInput, ScoreResult } from '../provider';
+import { QUIZ_SYSTEM, quizMessage, SUGGEST_SYSTEM, suggestMessage } from '../prompts/squirrel';
+import type { AnalyzeInput, ChatRequest, ChatResult, JsonTask, JsonTasks, Provider, QuizInput, ScoreInput, ScoreResult, SuggestInput } from '../provider';
 import { ProviderError } from '../provider';
+import { QUIZ_SCHEMA, SUGGEST_SCHEMA, toQuizCard, toSuggestions } from '../schemas/squirrel';
 import { TURN_ANALYSIS_SCHEMA, toTurnAnalysis } from '../schemas/turnAnalysis';
 
 /**
@@ -32,6 +34,41 @@ export function toProviderError(e: unknown, signal?: AbortSignal): ProviderError
   if (e.code === 'invalid_model_output' || e.code === 'output_truncated') return new ProviderError(e.message, 'invalid_output');
   if (e.status >= 500 || e.code.startsWith('upstream') || e.code === 'bad_stream') return new ProviderError(e.message, 'upstream');
   return new ProviderError(e.message, 'unknown');
+}
+
+/** One structured task as every LLM provider asks it: prompt, schema, and how the answer is read. */
+export interface TaskCall<T> {
+  /** The backend's task name. */
+  backendTask: 'analyze' | 'quiz';
+  /** A short name for the schema (the OpenAI format requires one). */
+  name: string;
+  system: string;
+  user: string;
+  schema: object;
+  read(raw: unknown, model?: string): T;
+}
+
+export function jsonCall<K extends JsonTask>(task: K, input: JsonTasks[K]['input']): TaskCall<JsonTasks[K]['output']> {
+  const call = <T,>(c: TaskCall<T>) => c as unknown as TaskCall<JsonTasks[K]['output']>;
+  switch (task as JsonTask) {
+    case 'analyze': {
+      const i = input as AnalyzeInput;
+      return call({
+        backendTask: 'analyze',
+        name: 'turn_analysis',
+        system: ANALYZE_SYSTEM,
+        user: analyzeMessage(i),
+        schema: TURN_ANALYSIS_SCHEMA,
+        read: (raw) => toTurnAnalysis(raw, { hasSubject: Boolean(i.subjectId) }),
+      });
+    }
+    case 'suggest':
+      return call({ backendTask: 'quiz', name: 'squirrel_ideas', system: SUGGEST_SYSTEM, user: suggestMessage(input as SuggestInput), schema: SUGGEST_SCHEMA, read: toSuggestions });
+    case 'quiz':
+      return call({ backendTask: 'quiz', name: 'recall_question', system: QUIZ_SYSTEM, user: quizMessage(input as QuizInput), schema: QUIZ_SCHEMA, read: toQuizCard });
+    default:
+      throw new ProviderError(`There is no task ${task}.`, 'unknown');
+  }
 }
 
 /** Generic prompts for `tab`: one delegating, one exploring, one of your own. The scripted ones only fit its script. */
@@ -72,15 +109,15 @@ export class ArborProvider implements Provider {
   }
 
   async json<K extends JsonTask>(task: K, input: JsonTasks[K]['input'], signal: AbortSignal): Promise<JsonTasks[K]['output']> {
-    if (task !== 'analyze') throw new ProviderError(`The arbor provider has no task ${task}.`, 'unknown');
-    const body = { task, system: ANALYZE_SYSTEM, messages: [{ role: 'user', content: analyzeMessage(input) }], schema: TURN_ANALYSIS_SCHEMA };
-    let output: unknown;
+    const { backendTask, system, user, schema, read } = jsonCall(task, input);
+    const body = { task: backendTask, system, messages: [{ role: 'user', content: user }], schema };
+    let answer: { output: unknown; model?: unknown };
     try {
-      ({ output } = await this.session.run((token) => api<{ output: unknown }>(COMPLETE, body, { token, signal })));
+      answer = await this.session.run((token) => api<typeof answer>(COMPLETE, body, { token, signal }));
     } catch (e) {
       throw toProviderError(e, signal);
     }
-    return toTurnAnalysis(output, { hasSubject: Boolean(input.subjectId) });
+    return read(answer.output, typeof answer.model === 'string' ? answer.model : undefined);
   }
 
   async score(input: ScoreInput, signal: AbortSignal): Promise<ScoreResult> {
