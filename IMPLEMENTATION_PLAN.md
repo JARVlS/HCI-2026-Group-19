@@ -527,6 +527,51 @@ field whose first value is today's behaviour.
   `org:trees,score:shown,view:outline,squirrel:mad`, parsed in `study/conditions.ts`; a field
   that is missing has its default.
 
+**Fifth candidate (Leon, 1 Dec 2026; built 3 Dec as `live` / `nolive`, see M6): live score or
+score after send?** This is the fourth candidate's `scoreTiming` field (`live` | `after`), lifted
+to a research question of its own, because it is the comparison the study build already contains.
+```ts
+type ConditionId =
+  | 'live'     // prototype A: the score line rates the draft while it is typed
+  | 'nolive';  // prototype B: no score while typing; the sent message gets the same label as in A
+```
+- **Research question:** what makes students do more of the thinking themselves, seeing how
+  much they delegate *while* they write the prompt (A), or only *after* they have sent it (B)?
+- **Why it is interesting:** A gives feedback while the prompt can still change: a student can
+  rework a delegating draft before anyone answers it, which may change the prompt but not the
+  habit. B gives feedback only on what was sent, so any change has to show in the *next* prompt.
+  The two predictions differ: A should raise the score of the turns themselves; B, if it works,
+  should show as a rising score over the task.
+- **What differs, exactly (`study/conditions.ts`, `liveFeedback`):** in B there is no score line
+  above the prompt, no draft scoring call, and nothing reacts to a draft (modeline badge, prompt
+  colour, squirrel). **Identical in both:** the label, glyph and "why" on every sent message, the
+  "who's thinking" bar, the tree and its leaf fill, predict → reveal, the squirrel's reaction to a
+  sent message, the tutor, the task and the guided tour (decided by Leon, 1 Dec).
+- **Same judge in both:** the rating saved with a sent message comes from the same fast-model
+  call with the same prompt. A hands the draft call that is still on its way for exactly the sent
+  text over to the turn (`take`, `lib/draftScore.ts`); B makes that call at send. So the dependent
+  variable is measured the same way in both groups.
+- **Measures:** (1) primary: per participant, the mean "thought along" percent of the sent
+  prompts over the task; (2) the slope of that percent over the turns (does the score rise during
+  the task? the B hypothesis); (3) share of delegated and own turns; (4) a short quiz on the topic
+  after the task, which does not come from the judge; (5) time per prompt and words per prompt;
+  (6) questionnaire: noticed the score? felt watched or pressured? useful? (7) A only, descriptive:
+  first vs. sent rating of a draft and how often a draft was reworked after its rating changed
+  (`draft_rated`). (7) has no counterpart in B and is never compared between groups.
+- **How it relates to the second candidate:** that one hides *every* score in B (shown vs.
+  hidden); this one hides only the live one. So this asks *when* feedback helps, not *whether*,
+  and B is not a no-feedback control. If both are wanted, they are three levels of one factor
+  (live / after send / hidden), which twelve people do not carry; pick one (open question 10).
+- **Threats to name in the report:** (1) the judge is our own, so "thinks more" means "rated
+  higher" (as in the second candidate: the quiz and a blind two-rater sample of turns are the
+  check). (2) A can teach the phrasing the judge likes more quickly than B, because the bar
+  answers every keystroke; compare the score with the quiz and with the content of the turns.
+  (3) Latency: B fetches the score at send and waits for it up to 2.5 s (`SEND_WAIT_MS`), so B's
+  replies can start later than A's; log the delay and report it. (4) A costs more tokens (a call
+  per rated draft); irrelevant for the effect, relevant for the budget of the study. (5) Twelve
+  people detect only a large effect: report effect size and interval, not only a p-value; within
+  a person (both prototypes on two topics, balanced order) doubles the data but carries over.
+
 
 ### ADR-10 "Continue with ChatGPT": assessment and decision
 What the docs actually say (Nov 2026):
@@ -1270,6 +1315,10 @@ above, which now concern only the concept trees of older messages.
       2.5 s later than A's. Still open: the participant badge in `?debug=1` (not built), the study
       task, and whether this comparison replaces or joins the conditions below (it is close to
       ADR-9's second candidate, but that one hides every score; here only the live one).
+      *6 Dec 2026:* the research question behind it is written down as ADR-9's fifth candidate
+      (live score or score after send, Leon's idea of 1 Dec): measures, how it relates to the
+      second candidate, threats. Still open for it: `draft_rated` (first and last rating per
+      prompt, A only) and the post-task quiz as the measure that does not come from the judge.
 - [ ] **Conditions as data** in `study/conditions.ts`: both use the M3-optimal planner
       (`planner-params.json` from `research/`); **A = `split-chats`**, **B = `split-trees`**
       (ADR-9; confirm with TA). Same prototype, same task. Candidate DVs: time and errors to
@@ -1731,8 +1780,9 @@ slot's API (`MODEL_SQUIRREL`, `none` = the analysis model), for the squirrel's q
    only difference is the visible score? (c) One group per person, or both groups per person on
    two topics? Ask the TA with the study design (Dec 4/8).
 10. **More test candidates (M6, ADR-9 third and fourth, proposed by Salomon 17 Nov):** (a) Which
-    ONE comparison is the primary A/B of the course study: organization, score visibility, pane
-    view (tree vs. outline) or one feedback variant (squirrel mad, red vs. purple)? The others run
+    ONE comparison is the primary A/B of the course study: organization, score visibility, score
+    timing (live vs. after send, ADR-9 fifth candidate, the one the study build has since 3 Dec),
+    pane view (tree vs. outline) or one feedback variant (squirrel mad, red vs. purple)? The others run
     as blocks within a person, on the live site, or not at all. (b) May the feedback variants run
     on the live site with everyone who uses it (consent line, groups assigned by the server)?
     (c) Is a scolding squirrel acceptable to the team and the TA? It can make people feel judged.
