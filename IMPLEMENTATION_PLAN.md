@@ -922,6 +922,84 @@ over (SPEC §5): scores are write-once and myopic, siblings are not scored again
 0.3 sits near the first repair threshold, and its 1.00 accuracy came from an oracle. ADR-9's
 organisation policies are unchanged (not built).
 
+### ADR-20 Screenshots in the chat: small, short-lived, chat task only (8 Dec 2026, **PROPOSED**, todo #23)
+*Why (Leon, 8 Dec 2026):* students want to show the tutor what they see (an exercise sheet, a
+slide, an error message, a plot) instead of retyping it. Pasting a screenshot from the clipboard
+into the prompt should just work.
+
+**What an image costs.** Claude bills an image by its pixel area: `ceil(w/28) × ceil(h/28)`
+input tokens. Sonnet 5 (our `MODEL_CHAT` on Bedrock) is on the high-resolution tier: an image is
+only shrunk when its long edge is over 2576 px or it would cost more than 4784 tokens. Examples:
+
+| Screenshot | Sent as | Tokens |
+|---|---|---|
+| Laptop, Retina (2880×1800) | shrunk by Claude to 2413×1508 | 4 698 |
+| 1440p monitor (2560×1440) | as is | 4 784 |
+| Full HD (1920×1080) | as is | 2 691 |
+| Phone (1170×2532) | as is | 3 822 |
+| Any of these, shrunk by us to a long edge of 1280 px (16:9) | 1280×720 | **1 196** |
+| A cropped region (800×600) | as is | 638 |
+
+These count against our budgets like text, because `usage.input_tokens` already contains them:
+nothing in the budget code changes. In money it is small (Bedrock Sonnet 5 input is roughly 2.2 USD
+per million tokens, an estimate from the 11 USD output price in `wrangler.toml` at the first-party
+1 : 5 ratio; so 1 196 tokens are about a quarter of a US cent). **The scarce thing is the
+token budget, not the money:** `TOTAL_TOKEN_BUDGET` is 900 000 for everyone together.
+
+**The real multiplier is history.** The relay sends the whole transcript on every turn and has no
+prompt caching (and the budget counts cache reads in full anyway, `llm.usage_from`). An image that
+stays in the transcript is paid again on every later turn. A 10-turn chat costs about 28 000 tokens
+of chat calls today (≈ 900 system + the growing history in, ≈ 300 out per turn; analysis and tree
+calls come on top). A screenshot pasted in turn 1 adds:
+
+| Policy | Extra tokens over 10 turns | vs. the text chat |
+|---|---|---|
+| Full-size Retina screenshot, kept in history | ≈ 47 000 | +170 % |
+| Full HD, kept | ≈ 27 000 | +96 % |
+| Shrunk to 1280 px, kept | ≈ 12 000 | +43 % |
+| **Shrunk to 1280 px, kept for its turn and the next two** ★ | **≈ 3 600** | **+13 %** |
+| Shrunk to 1280 px, sent once | ≈ 1 200 | +4 % |
+
+With the ★ policy one screenshot is ≈ 0.4 % of the total budget: 100 screenshots across all users
+would use ≈ 40 % of it. **Verdict: affordable if we shrink and expire images; not affordable as
+"send the raw clipboard image and keep it forever"** (a Retina screenshot kept for 10 turns is
+5 % of the total budget). The per-user daily budget (200 000) is not at risk either way.
+
+**Decisions (proposed):**
+1. **Only the `chat` task sees images.** `analyze`, `tree`, `quiz` and `/ai/score` stay text only;
+   their prompts get a marker `[the student attached a screenshot]` so the judge knows the text
+   refers to something. The fast linter model (GLM, text only) cannot see images at all.
+2. **The browser shrinks every image before it is attached:** long edge ≤ 1280 px and ≤ 1 300
+   estimated tokens, encoded as WebP (JPEG fallback, quality 0.85; PNG only if it comes out
+   smaller, as with flat UI screenshots). Text in a 1280 px screenshot stays readable for Claude;
+   a student who needs detail crops before pasting. The chip shows the token estimate.
+3. **At most 2 images per message, and an image rides along for its own turn plus the next two
+   user turns.** After that the request carries `[screenshot from earlier, no longer attached]` in
+   its place; the tutor's own answer about it stays in the transcript. (No thinking blocks are
+   replayed, so dropping an image from history breaks nothing.)
+4. **Images never go into D1.** A message keeps metadata only (`attachments: [{ kind: 'image',
+   width, height, bytes, tokens }]`, in `meta_json` like every other extra field); the pixels live
+   in memory and IndexedDB on that device. Another device shows `[screenshot, on another device]`.
+   Reasons: `meta_json` is capped at 20 000 characters (`MAX_FIELD_CHARS`), D1 rows at 2 MB, and a
+   screenshot can hold personal data we do not want in the study database. R2 would be a new
+   stateful service (needs its own ADR); not now.
+5. **Wire format:** a chat message gets optional `images: [{ mediaType, data }]` (base64, no data:
+   prefix; `image/webp|jpeg|png|gif`), user messages and task `chat` only. The backend turns it into
+   Anthropic content blocks (images first, then the text). Limits, checked before the budget:
+   ≤ 2 images per message, ≤ 6 per request, ≤ 1.5 MB decoded per image; image bytes do not count
+   toward `MAX_INPUT_CHARS` (the text limit stays the text limit). New 413 `image_too_large` and
+   422 for a bad type.
+6. **Thought linter and ADR-14:** the attachment chip sits in the fixed score line (left of the
+   glyph), never in a block under the prompt, so pasting does not move the layout. A screenshot
+   with a one-line "solve this" is still delegation: the word rules and the model judge the text;
+   the marker from (1) tells the model judge there was an image.
+7. **Study (ADR-9):** the feature arrives after the freeze, so it is a `StudyConfig` field
+   (`images: boolean`), **off in the study build** and on for the live site and Demo Day, unless
+   the team decides otherwise (§7 Q12).
+8. **Own models (M7):** the `own` Anthropic provider sends the same image blocks; the OpenAI-style
+   provider sends `image_url` data URLs and shows the provider's error if the model has no vision.
+   The scripted demo ignores images and says so once.
+
 ## 4. API contract (backend ↔ frontend)
 
 All routes under `/api`, JSON, `Authorization: Bearer <token>` except `session` and `health`.
@@ -937,7 +1015,7 @@ Errors: `{ error: { code, message } }` with an HTTP status.
 | `GET /state` | → `{ concepts, edges, trees, conversations, attempts }` | bootstrap; messages excluded |
 | `GET /conversations/:id/messages` | → `{ messages }` | lazy per conversation |
 | `PUT /sync` | `{ concepts?, edges?, trees?, conversations?, messages?, attempts? }` → `{ ok, serverTime }` | idempotent upsert by client id, one `db.batch()`; last-write-wins on `updatedAt` |
-| `POST /ai/complete` | `{ task: 'chat'\|'analyze'\|'tree'\|'quiz', system, messages, schema?, stream? }` (task `grade` proposed, ADR-16) | `chat` + `stream:true` → **SSE**: `event: delta {text}` … `event: done {usage}` / `event: error {code,message}`. Others → `{ output, usage }` (JSON outputs, see note below). 429 `budget_exceeded` when over budget. |
+| `POST /ai/complete` | `{ task: 'chat'\|'analyze'\|'tree'\|'quiz', system, messages, schema?, stream? }` (task `grade` proposed, ADR-16); user messages of `chat` may carry `images` (proposed, ADR-20) | `chat` + `stream:true` → **SSE**: `event: delta {text}` … `event: done {usage}` / `event: error {code,message}`. Others → `{ output, usage }` (JSON outputs, see note below). 429 `budget_exceeded` when over budget. |
 | `POST /events` | `{ events: StudyEvent[] }` → `{ ok }` | batched, fire-and-forget |
 | `GET /admin/export?table=events\|attempts\|messages` | → CSV | header `X-Admin-Token` |
 | `GET /admin/visits?limit&before` | → `{ visits: [{ visit, userId, participantId, condition, username, design, first, last, lastServerTs, events, turns }], next }` | header `X-Admin-Token`; the logs page (M6, *21 Nov*); newest first, opaque cursor |
@@ -1690,6 +1768,59 @@ phone width, light and dark; smoke test of `/sync` with materials and priors.
 (§7 Q4), the team uploads that lecture once, ships the outline with the build, and every
 participant only does the check-in: a covariate for the A/B analysis at about one minute's cost.
 
+### M14 Screenshots in the chat (BE + FE, after the study) ⇢ M3, M8, ADR-20
+*Why (Leon, 8 Dec 2026, todo #23):* paste a screenshot from the clipboard into the prompt so the
+tutor sees what the student sees. Costs and rules: ADR-20. Planned only; nothing is built yet.
+
+*BE* (`images-backend`)
+- [ ] `schemas.py`: `ImageInput { mediaType, data }`, `ChatMessage.images` (optional, ≤ 2, user
+      role and task `chat` only, 422 otherwise); `PromptRequest.input_chars()` keeps counting text
+      only; a new `image_bytes()` check (≤ 1.5 MB decoded each, ≤ 6 per request, 413
+      `image_too_large`). New settings `MAX_IMAGES_PER_REQUEST`, `MAX_IMAGE_BYTES` in `config.py` +
+      `wrangler.toml`.
+- [ ] `llm.build_body`: a message with images becomes `content: [image blocks…, {type: text}]`;
+      everything else stays a plain string (no change for today's requests).
+- [ ] Tests: the body shape, every limit, image + non-chat task rejected, usage with an image is
+      recorded like any other (fake upstream). One **live** check against Bedrock with a fixture
+      1280×720 image before merging: `usage.input_tokens` minus the same call without the image
+      must be ≈ 1 196 (spends ≈ 2 000 tokens; ask first). `docs/api.md`, a row in
+      `docs/testing.md`, the §4 table.
+
+*FE* (`images-frontend`)
+- [ ] `lib/images.ts` (pure, tested): `estimateTokens(w, h)` (the formula and the high-res limits
+      of ADR-20), `fitSize(w, h)` (≤ 1280 px and ≤ 1 300 tokens), `historyImages(messages)` (the
+      2-turn expiry and the placeholder text). `lib/imageEncode.ts`: `createImageBitmap` →
+      `OffscreenCanvas` (canvas fallback) → WebP/JPEG/PNG, smallest wins.
+- [ ] Composer (`designs/ascii/Composer.tsx`): `onPaste` takes `image/*` items from
+      `clipboardData.items` (text pastes stay as they are, still logged by `draftLog.paste`); drop
+      a file on the prompt; `/attach` (alias `/screenshot`) opens a file picker; `/detach` and
+      backspace on an empty prompt remove the last image. Chip in the score line: `▣ 1280×720 ·
+      ~1.2k tok · ×`, hover shows a thumbnail. Lowercase copy; `/attach` in the modeline and `?`
+      sheet.
+- [ ] Message model: `attachments` metadata on `Message` (syncs through `meta_json`); pixels in an
+      IndexedDB store keyed by message id; the transcript shows the thumbnail, or
+      `[screenshot, on another device]`.
+- [ ] Providers: `arbor` sends `images` per ADR-20 (5); `own` Anthropic and OpenAI-style send their
+      formats; scripted ignores them. `analyze`/`tree`/`quiz`/score inputs get the text marker only.
+- [ ] `StudyConfig.images` (default on; the study build sets it off); with it off, paste of an
+      image does nothing and `/attach` says "screenshots are off in this study".
+- [ ] Usage log (no pixels, ever): `image_attach` (source paste|drop|file, original w×h, sent w×h,
+      bytes, tokens est.), `image_remove`, `image_fail` (reason: type, too big, decode).
+- [ ] One-line notice the first time: "screenshots go to the model provider (aws bedrock, eu) and
+      stay on this device".
+
+*Accept:* copying a region with the OS screenshot tool and pressing ctrl/cmd+v in the prompt shows
+the chip within 300 ms, with the prompt not moving (ADR-14); the tutor's answer refers to what is
+in the image; a 2880×1800 paste is sent as ≤ 1280 px and the request is under 400 KB (network tab);
+the image is in the requests of its turn and the next two, then replaced by the placeholder; no
+image bytes reach `/sync` or `/events`; reloading on the same device keeps the thumbnail.
+*Test:* unit tests for `estimateTokens` against the ADR-20 table, `fitSize`, the expiry window,
+the paste handler (image vs. text clipboard), the provider bodies; backend tests as above;
+screenshots of the chip and of a transcript with an image at desktop and phone width, light and
+dark.
+*Cost check after a week live:* `usage` per day before/after; if images push a typical chat over
++25 %, lower the long edge to 1024 px (≈ 850 tokens) or send images once.
+
 ### Stretch (post-study)
 - **S2 Desktop shell (ADR-11):** Electron wrapper around the same build; providers in the main
   process over IPC; ChatGPT plan via `@siwc/local`; local model discovery; keys in the OS keychain.
@@ -1742,6 +1873,11 @@ slot's API (`MODEL_SQUIRREL`, `none` = the analysis model), for the squirrel's q
     topic (Q4): do we ship that lecture's outline with the build and use the check-in ratings as a
     prior-knowledge covariate? (c) May participants upload their own material, or is that Demo Day
     only?
+
+12. **Screenshots in the study (M14, ADR-20, todo #23, 8 Dec):** (a) off in the study build (★,
+    it lands after the freeze and would differ from what the pilot saw), or on in both groups?
+    (b) Is 2 turns the right expiry, or send an image only once (cheapest) and let the tutor's
+    answer carry it?
 
 **Decided:** the study runs on live Claude through the backend relay (department credits);
 ChatGPT sign-in is not viable for the hosted app, so BYOK covers "use your own model" (M7) and
