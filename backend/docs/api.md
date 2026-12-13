@@ -645,10 +645,10 @@ make, an empty `type` or `userId`, an unknown parameter).
   rejected with an error status records nothing. For streams, the tokens are written before the
   `done` event; if the browser disconnects mid-stream, the server records what it saw (best effort).
 
-- On top of that sits one budget for the whole project: `TOTAL_TOKEN_BUDGET` (900 000), all users
+- On top of that sits one budget for the whole project: `TOTAL_TOKEN_BUDGET` (2 900 000), all users
   and all days together. At or above it every call is 429 `total_budget_exceeded` until somebody
-  raises the var. It caps the bill: 900 000 tokens cost at most 9 USD on Sonnet 5.5,
-  even if every token were billed at the output price.
+  raises the var. The first 900 000 tokens went to Bedrock (used up on 13 Dec); the 2 000 000 added
+  then cost at most 20 USD on Sonnet 5.5, even if every token were billed at the output price.
 
 **Which model API.** Since 13 Dec 2026 the deployed Worker calls the Claude API with the
 department's Anthropic key (`https://api.anthropic.com`, `claude-sonnet-5-5` and `claude-haiku-5-5`),

@@ -30,9 +30,10 @@ MAX_TOKENS_CHAT = "4096"
 MAX_TOKENS_JSON = "4096"
 MAX_INPUT_CHARS = "200000"
 DAILY_TOKEN_BUDGET = "200000"
-# All users together, never resets. 900 000 tokens cost at most 9 USD on Sonnet 5.5
+# All users together, never resets; it counts the Bedrock tokens before 13 Dec too (900 000, used up).
+# Raised on 13 Dec 2026 by 2 000 000 for the department's key: at most 20 USD more on Sonnet 5.5
 # (worst case: every token billed as output at 10 USD per million). Raise it when the money is there.
-TOTAL_TOKEN_BUDGET = "900000"
+TOTAL_TOKEN_BUDGET = "2900000"
 ANTHROPIC_BASE_URL = "https://api.anthropic.com"
 # The fast slot (POST /api/ai/score, G-Eval-style scores from token probabilities; key in the
 # secret FAST_API_KEY). Any OpenAI-compatible chat completions endpoint that returns `logprobs`

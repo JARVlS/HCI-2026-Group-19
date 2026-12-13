@@ -108,7 +108,7 @@ the Worker bundle (pywrangler bundles only `[project.dependencies]`, see `pylock
 | `MAX_TOKENS_CHAT`, `MAX_TOKENS_JSON` | var | output cap per call (4096); thinking counts against it |
 | `MAX_INPUT_CHARS` | var | max characters of system + messages per call (200000) |
 | `DAILY_TOKEN_BUDGET` | var | tokens per user per UTC day (200000), see docs/api.md "Budget and cost" |
-| `TOTAL_TOKEN_BUDGET` | var | tokens for all users together, never resets (900000, at most 10 USD) |
+| `TOTAL_TOKEN_BUDGET` | var | tokens for all users together, never resets (2900000: 900000 used on Bedrock until 13 Dec, then 2 000 000 on the department key, at most 20 USD) |
 | `ANTHROPIC_BASE_URL` | var | `https://api.anthropic.com` (since 13 Dec 2026; the Bedrock endpoint before); locally the fake API |
 | `MODEL_FAST` | var | the fast slot's model: `zai.glm-4.7` (picked on 17 Nov 2026, see the comment in `wrangler.toml`) |
 | `MODEL_SQUIRREL` | var | the weak model for task `quiz`, on `FAST_BASE_URL`: `zai.glm-4.7`; `none` sends the task to `MODEL_ANALYZE` |
