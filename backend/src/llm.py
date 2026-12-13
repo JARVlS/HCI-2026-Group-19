@@ -26,7 +26,9 @@ def request_headers(api_key: str) -> dict[str, str]:
 
 
 def model_for(task: Task, settings: Settings) -> str:
-    return settings.model_chat if task == "chat" else settings.model_analyze
+    """`chat` and `debrief` (grading the study's debrief answers, a JSON task) go to the chat model
+    (Sonnet); the other JSON tasks to the analysis model."""
+    return settings.model_chat if task in ("chat", "debrief") else settings.model_analyze
 
 
 def build_body(req: CompleteRequest, settings: Settings) -> dict[str, Any]:

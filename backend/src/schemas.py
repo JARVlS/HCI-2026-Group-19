@@ -7,7 +7,7 @@ from pydantic.alias_generators import to_camel
 
 import db
 
-Task = Literal["chat", "analyze", "tree", "quiz"]
+Task = Literal["chat", "analyze", "tree", "quiz", "debrief"]
 
 
 class CamelModel(BaseModel):
@@ -77,7 +77,7 @@ class PromptRequest(CamelModel):
 
 class CompleteRequest(PromptRequest):
     task: Task
-    # JSON schema for analyze/tree/quiz. Named output_schema in Python because `schema`
+    # JSON schema for analyze/tree/quiz/debrief. Named output_schema in Python because `schema`
     # shadows a BaseModel attribute; on the wire it is `schema`.
     output_schema: dict[str, Any] | None = Field(default=None, alias="schema")
     stream: bool = False

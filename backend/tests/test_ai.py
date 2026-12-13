@@ -62,6 +62,16 @@ def test_json_tasks_return_parsed_object(client, upstream, session, task):
     assert body["output_config"]["format"] == {"type": "json_schema", "schema": SCHEMA}
 
 
+def test_debrief_goes_to_the_chat_model_and_counts_under_its_task(client, env, upstream, session):
+    upstream.reply_message('{"label": "photosynthesis"}')
+    response = client.post("/api/ai/complete", json=chat(task="debrief", schema=SCHEMA), headers=session["headers"])
+    assert response.status_code == 200
+    assert response.json()["output"] == {"label": "photosynthesis"}
+    assert response.json()["model"] == "claude-sonnet-5-5"
+    assert upstream.requests[0]["body"]["model"] == "claude-sonnet-5-5"
+    assert [r["task"] for r in usage_rows(env)] == ["debrief"]
+
+
 def test_effort_none_sends_no_effort(upstream):
     # Claude Haiku 4.5 answers 400 "This model does not support the effort parameter".
     with build_client(make_env(EFFORT_CHAT="none", EFFORT_ANALYZE="none"), upstream) as client:
@@ -93,6 +103,8 @@ def test_usage_adds_up_per_task(client, env, upstream, session):
     chat(schema=SCHEMA),
     chat(task="analyze"),
     chat(task="analyze", schema=SCHEMA, stream=True),
+    chat(task="debrief"),
+    chat(task="debrief", schema=SCHEMA, stream=True),
     chat(task="translate"),
     chat(model="claude-opus-5-5"),
     chat(maxTokens=99999),
