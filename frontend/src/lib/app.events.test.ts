@@ -193,7 +193,7 @@ describe("the study's two prototypes (M6): the same data, only B without live fe
     expect(b.liveFeedback).toBe(false);
     expect(b.scoreDraft()).toBeNull();
     b.dispatch({ type: 'settings', patch: { nudge: 'gentle', enabled: false } });
-    b.dispatch({ type: 'settings', patch: { nudge: 'active', enabled: true, design: 'classic' } });
+    b.dispatch({ type: 'settings', patch: { nudge: 'active', enabled: true } });
     b.dispatch({ type: 'settings', patch: { provider: 'scripted' } });
     expect(b.scoreDraft()).toBeNull();
     const a = app('?provider=arbor', { provider: scoring() });

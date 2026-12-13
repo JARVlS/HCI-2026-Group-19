@@ -375,9 +375,16 @@ describe('first visit (M8, M11 U1)', () => {
     expect(first('', memoryStorage(), 'scripted', '#/forest').view).toEqual({ kind: 'forest' });
     // `?intro=1`: the one-page intro instead.
     expect(first('intro=1', memoryStorage(), 'arbor')).toMatchObject({ view: { kind: 'chat' }, onboarding: true });
-    // The classic design keeps its own intro stepper (demo only).
-    expect(first('design=classic')).toMatchObject({ view: { kind: 'chat' }, onboarding: true });
-    expect(first('design=classic', memoryStorage(), 'arbor').onboarding).toBe(false);
+    // The classic design is gone: a stale `?design=classic` is ignored and starts the tour as usual.
+    expect(first('design=classic')).toMatchObject({ view: { kind: 'tour', step: 0 }, onboarding: false });
+  });
+
+  it('settings saved before the classic design and the pause button were removed load as ascii, not paused', async () => {
+    const { initialState, SETTINGS_KEY } = await import('./app');
+    const saved = memoryStorage({ [SETTINGS_KEY]: JSON.stringify({ design: 'classic', enabled: false, nudge: 'gentle' }) });
+    expect(initialState(new URLSearchParams('intro=0'), saved, 'scripted').settings).toMatchObject({ design: 'ascii', enabled: true, nudge: 'gentle' });
+    // `?arbor=off` (the study's baseline) still pauses arbor for the visit.
+    expect(initialState(new URLSearchParams('intro=0&arbor=off'), memoryStorage(), 'scripted').settings.enabled).toBe(false);
   });
 
   it('a tour left mid-way resumes at that step; junk resumes at the start', async () => {

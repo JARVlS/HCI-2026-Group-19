@@ -3,28 +3,18 @@ import { chooseProvider, isLiveChoice } from './ai/providers';
 import { continueAsGuest, logOut, readAccount, type Account } from './lib/account';
 import { PROVIDER_KEY, SETTINGS_KEY } from './lib/app';
 import { StoreProvider, useStore } from './lib/store';
-import type { Design } from './lib/types';
 import { study, studyStorage } from './study/current';
 import { AccountContext, Welcome, type AccountControls, type WelcomeMode } from './Welcome';
 
-/**
- * Arbor comes in several design styles that share one store (conversation, judge,
- * scripted assistant). Each design is its own UI under src/designs/ and loads lazily,
- * so only its own CSS is on the page. Switch with ?design=ascii|classic or in settings;
- * the conversation carries over, which makes side-by-side comparisons in user tests easy.
- */
-const DESIGNS: Record<Design, React.LazyExoticComponent<() => React.JSX.Element>> = {
-  ascii: lazy(() => import('./designs/ascii/App')),
-  classic: lazy(() => import('./designs/classic/App')),
-};
+/** The ASCII design (src/designs/ascii), loaded lazily so the welcome screen stays small. */
+const Ascii = lazy(() => import('./designs/ascii/App'));
 
 function DesignSwitch() {
   const { state } = useStore();
-  const Design = DESIGNS[state.settings.design] ?? DESIGNS.ascii;
   if (state.session.boot !== 'ready') return <Boot />;
   return (
     <Suspense fallback={null}>
-      <Design />
+      <Ascii />
     </Suspense>
   );
 }

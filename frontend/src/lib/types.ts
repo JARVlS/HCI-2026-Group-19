@@ -130,8 +130,8 @@ export interface Grove {
 }
 
 export type NudgeLevel = 'off' | 'gentle' | 'active';
-/** Design styles: each is its own UI over the same store (see src/designs/). */
-export type Design = 'ascii' | 'classic';
+/** The design style. Only ASCII is left (the classic design was removed on 13 Dec); kept as a field for the usage log. */
+export type Design = 'ascii';
 export type Theme = 'system' | 'light' | 'dark';
 /** Where answers come from: the scripted demo, Claude through the Arbor backend, or the user's own model (ADR-4, M7). */
 export type ProviderChoice = 'scripted' | 'arbor' | 'own';
