@@ -953,7 +953,7 @@ Errors: `{ error: { code, message } }` with an HTTP status.
 | `GET /state` | → `{ concepts, edges, trees, conversations, attempts }` | bootstrap; messages excluded |
 | `GET /conversations/:id/messages` | → `{ messages }` | lazy per conversation |
 | `PUT /sync` | `{ concepts?, edges?, trees?, conversations?, messages?, attempts? }` → `{ ok, serverTime }` | idempotent upsert by client id, one `db.batch()`; last-write-wins on `updatedAt` |
-| `POST /ai/complete` | `{ task: 'chat'\|'analyze'\|'tree'\|'quiz', system, messages, schema?, stream? }` (task `grade` proposed, ADR-16) | `chat` + `stream:true` → **SSE**: `event: delta {text}` … `event: done {usage}` / `event: error {code,message}`. Others → `{ output, usage }` (JSON outputs, see note below). 429 `budget_exceeded` when over budget. |
+| `POST /ai/complete` | `{ task: 'chat'\|'analyze'\|'tree'\|'quiz'\|'debrief', system, messages, schema?, stream? }` (task `grade` proposed, ADR-16; `debrief` on the chat model, *13 Dec*, M15) | `chat` + `stream:true` → **SSE**: `event: delta {text}` … `event: done {usage}` / `event: error {code,message}`. Others → `{ output, usage }` (JSON outputs, see note below). 429 `budget_exceeded` when over budget. |
 | `POST /events` | `{ events: StudyEvent[] }` → `{ ok }` | batched, fire-and-forget |
 | `GET /admin/export?table=events\|attempts\|messages` | → CSV | header `X-Admin-Token` |
 | `GET /admin/visits?limit&before` | → `{ visits: [{ visit, userId, participantId, condition, username, design, first, last, lastServerTs, events, turns }], next }` | header `X-Admin-Token`; the logs page (M6, *21 Nov*); newest first, opaque cursor |

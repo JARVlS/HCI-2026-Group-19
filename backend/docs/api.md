@@ -124,10 +124,10 @@ Request:
 
 ```ts
 {
-  task: 'chat' | 'analyze' | 'tree' | 'quiz',
+  task: 'chat' | 'analyze' | 'tree' | 'quiz' | 'debrief',
   system: string,                                   // may be ""
   messages: { role: 'user' | 'assistant', content: string }[],  // non-empty, last one is 'user'
-  schema?: object,      // JSON schema: required for analyze/tree/quiz, not allowed for chat
+  schema?: object,      // JSON schema: required for analyze/tree/quiz/debrief, not allowed for chat
   stream?: boolean,     // only for chat
 }
 ```
@@ -138,6 +138,7 @@ What the server decides per task (from `[vars]` in `wrangler.toml`):
 |---|---|---|---|
 | `chat` | `MODEL_CHAT` (`claude-sonnet-5-5`) | `MAX_TOKENS_CHAT` (4096) | `EFFORT_CHAT` (`low`, or `none`) |
 | `analyze`, `tree` | `MODEL_ANALYZE` (`claude-haiku-5-5`) | `MAX_TOKENS_JSON` (4096) | `EFFORT_ANALYZE` (`low`, or `none`) |
+| `debrief` | `MODEL_CHAT` (`claude-sonnet-5-5`): grading the study debrief's answers (frontend `/debrief`) | `MAX_TOKENS_JSON` (4096) | `EFFORT_ANALYZE` |
 | `quiz` | `MODEL_SQUIRREL`, the weak model (below); `none`: as `analyze` | 700 (with `none`: `MAX_TOKENS_JSON`) | none |
 
 The client cannot choose the model or `max_tokens`: unknown fields such as `model` are a 422.
@@ -148,7 +149,7 @@ against `max_tokens` and are billed as output tokens. Thinking text is never sen
 chat, only the format for the structured tasks). Use it for models that reject the parameter:
 Claude Haiku 4.5 answers HTTP 400 "This model does not support the effort parameter" to any value.
 
-**Structured output** (`analyze`, `tree`, `quiz`): the schema goes to Claude as a JSON output
+**Structured output** (`analyze`, `tree`, `quiz`, `debrief`): the schema goes to Claude as a JSON output
 format (`output_config.format`), and `output` in the response is the parsed JSON. Every object in
 the schema needs `"additionalProperties": false` and a `required` list, for example:
 

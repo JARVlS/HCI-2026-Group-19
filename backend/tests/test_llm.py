@@ -49,6 +49,14 @@ def test_json_task_body(task):
     assert not NEVER_SENT & set(body)
 
 
+def test_debrief_is_a_json_task_on_the_chat_model():
+    body = llm.build_body(request(task="debrief", schema=SCHEMA), SETTINGS)
+    assert body["model"] == "claude-sonnet-5-5"
+    assert body["max_tokens"] == 2048
+    assert body["output_config"] == {"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}}
+    assert llm.parse_message("debrief", message_json('{"label": "x"}')) == ({"label": "x"}, False)
+
+
 def test_effort_none_is_left_out():
     settings = Settings.from_env(make_env(EFFORT_CHAT="none", EFFORT_ANALYZE="none"))
     assert (settings.effort_chat, settings.effort_analyze) == (None, None)
