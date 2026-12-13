@@ -3,8 +3,8 @@
 A tutor chat that shows who did the thinking: a thought linter while you type, a knowledge tree
 per chat, live Claude answers through the group's backend.
 
-- `frontend/`: React + Vite on Cloudflare Pages (`hci-2026-group-19.pages.dev`). Two designs
-  (`src/designs/ascii` is the default, `classic` only has to compile). See `frontend/README.md`.
+- `frontend/`: React + Vite on Cloudflare Pages (`hci-2026-group-19.pages.dev`). One design,
+  `src/designs/ascii` (the classic design was removed on 13 Dec 2026). See `frontend/README.md`.
 - `backend/`: FastAPI on Cloudflare Python Workers + D1 (`hci-backend.leon-grass.workers.dev`).
   See `backend/README.md`, `backend/docs/api.md`, `backend/docs/testing.md`.
 - `IMPLEMENTATION_PLAN.md`: the binding ADRs (§3), the API contract (§4) and the milestones (§6).

@@ -14,7 +14,7 @@ Everything below the "stretch" line is post-study.
 
 | Part | State today |
 |---|---|
-| `frontend/` | React 19 + Vite + TS. Arbor prototype (Jonas): two designs (`ascii` default, `classic`) over one store. Fully scripted ("Wizard of Oz"), offline, single conversation. Deployed on Cloudflare Pages (`hci-2026-group-19`). |
+| `frontend/` | React 19 + Vite + TS. Arbor prototype (Jonas): two designs (`ascii` default, `classic`) over one store (classic removed 13 Dec 2026, S5). Fully scripted ("Wizard of Oz"), offline, single conversation. Deployed on Cloudflare Pages (`hci-2026-group-19`). |
 | `backend/` | FastAPI on Cloudflare Python Workers (`hci-backend`). Only `/api/health` and `/api/echo`. CORS for localhost + Pages already set. |
 | `frontend/src/lib/api.ts` | `api<T>(path, body?)`: JSON fetch against `VITE_API_URL`. No auth, no streaming. |
 | branch `graph-prototype` | Leon's Vue + `force-graph` concept graph with `independence: 0–100` per node and hierarchical links. Not merged; its **data idea** is merged into §3. |
@@ -1415,7 +1415,9 @@ before the freeze if the study doesn't need the time.
       (logprobs; Anthropic cannot). Anthropic uses `output_config.format`, not tool use.
 - [x] Settings → *model*: presets, test connection, a separate provider for chat vs. analysis,
       and "remember on this device". *17 Nov:* the ASCII sheet (`/model`); classic shows the
-      choice and where to set it up.
+      choice and where to set it up. *13 Dec:* settings → own model → *set up your model* did
+      nothing: the button opened the sheet and closed the settings pop-up after it, and that close
+      navigated to the chat. Fixed (the sheet replaces the pop-up's view); test in `nav.test.ts`.
 - [x] Docs in the README: Ollama needs `OLLAMA_ORIGINS=https://hci-2026-group-19.pages.dev`;
       LM Studio needs its CORS toggle; Chrome asks for local-network permission the first time a
       hosted page calls `localhost`; a remote self-hosted server needs HTTPS and CORS (or a
@@ -1707,7 +1709,10 @@ participant only does the check-in: a covariate for the A/B analysis at about on
   becomes a bottom sheet).
 - **S4 MCP server:** expose `get_concepts` / `log_attempt` so Claude or ChatGPT apps can feed
   the graph (self-reported, lower trust).
-- **S5** Remove the classic design if nobody needs it.
+- [x] **S5** Remove the classic design if nobody needs it. *13 Dec (Leon):* removed with its
+  setting, `/design` and `?design=` (and `lib/layout.ts`, `lib/camera.ts`); a saved `classic`
+  loads as ascii. The *pause arbor* button and `/pause` went with it; `?arbor=off` still pauses
+  for the study's baseline.
 
 **Squirrel model (3 Dec 2026):** task `quiz` of `/api/ai/complete` can go to a weak model on the fast
 slot's API (`MODEL_SQUIRREL`, `none` = the analysis model), for the squirrel's questions and quizzes
@@ -1772,5 +1777,4 @@ ChatGPT plan usage moves to the desktop shell (S2).
   every new action reachable via `/command`, and listed in the modeline and the `?` sheet.
 - Views change only through `navigate()` (ADR-13). A new view = a new `View` kind + hash route +
   (if top-level) a radial wedge, never another boolean in the store.
-- `classic` must compile; don't add features to it.
 - Update `frontend/README.md` / `backend/README.md` and this file's checkboxes in the same PR.
