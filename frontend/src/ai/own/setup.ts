@@ -3,7 +3,7 @@
  * model calls of a turn. Chats are still saved on the group's backend; only model calls change.
  *   chat     the tutor's streamed reply
  *   analysis the structured turn analysis (concepts, reasons, quotes)
- *   scores   the fast model's rating-scale scores (needs token probabilities)
+ *   scores   the fast model's rating-scale scores (token probabilities; Claude states them instead)
  * This part is plain data, saved with the other settings. Keys are not in here: they stay on the
  * device in `keys.ts`.
  */
@@ -25,11 +25,13 @@ export interface Preset {
   model: string;
   /** Calls without a key are refused before they go out. */
   needsKey: boolean;
+  /** The model for scores when it differs from `model` (a small, fast one: a draft is rated while typing). */
+  scoreModel?: string;
 }
 
 export const PRESETS: Record<PresetId, Preset> = {
   arbor: { label: 'group backend', kind: 'arbor', baseUrl: '', model: '', needsKey: false },
-  anthropic: { label: 'anthropic', kind: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-5-5', needsKey: true },
+  anthropic: { label: 'anthropic', kind: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-5-5', needsKey: true, scoreModel: 'claude-haiku-5-5' },
   openai: { label: 'openai', kind: 'openai-compatible', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1-mini', needsKey: true },
   openrouter: { label: 'openrouter', kind: 'openai-compatible', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4.1-mini', needsKey: true },
   groq: { label: 'groq', kind: 'openai-compatible', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', needsKey: true },
@@ -53,23 +55,32 @@ export interface OwnSetup {
   scores: Connection | 'same' | 'off';
 }
 
-export const connectionOf = (preset: PresetId): Connection => ({ preset, baseUrl: PRESETS[preset].baseUrl, model: PRESETS[preset].model });
+export const connectionOf = (preset: PresetId, role?: Role): Connection => ({
+  preset,
+  baseUrl: PRESETS[preset].baseUrl,
+  model: (role === 'scores' && PRESETS[preset].scoreModel) || PRESETS[preset].model,
+});
 
 export const DEFAULT_SETUP: OwnSetup = { chat: connectionOf('openai'), analysis: 'same', scores: 'same' };
 
 export const kindOf = (c: Connection): ConnectionKind => PRESETS[c.preset].kind;
 
-/** The connection a role uses ('same' resolved), or 'off'. */
+/**
+ * The connection a role uses ('same' resolved), or 'off'. Scores "same as chat" on a preset with a
+ * `scoreModel` (anthropic) use that model: a draft is rated while typing, so it has to be fast.
+ */
 export function resolve(setup: OwnSetup, role: Role): Connection | 'off' {
   const r = setup[role];
-  return r === 'same' ? setup.chat : r;
+  if (r !== 'same') return r;
+  const scoreModel = role === 'scores' ? PRESETS[setup.chat.preset].scoreModel : undefined;
+  return scoreModel ? { ...setup.chat, model: scoreModel } : setup.chat;
 }
 
 /**
- * Claude's API returns no token probabilities, so an `anthropic` connection cannot give scores
- * (the same reason the group's backend has a separate fast model, ADR-6).
+ * Claude's API returns no token probabilities (the reason the group's backend has a separate fast
+ * model, ADR-6), so an `anthropic` connection states its likelihoods instead (`Anthropic.score`).
  */
-export const canScore = (c: Connection) => kindOf(c) !== 'anthropic';
+export const statesScores = (c: Connection) => kindOf(c) === 'anthropic';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 

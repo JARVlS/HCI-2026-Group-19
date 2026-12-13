@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CORRECT_SCALE, CORRECT_SYSTEM, GUESS_SYSTEM, MAX_PREVIOUS_CHARS, scaleScore, scorePrompt, THINKING_SCALE, THINKING_SYSTEM } from './score';
+import { CORRECT_SCALE, CORRECT_SYSTEM, GUESS_SYSTEM, MAX_PREVIOUS_CHARS, scaleScore, scorePrompt, statedDistribution, statedScoreCall, THINKING_SCALE, THINKING_SYSTEM } from './score';
 
 describe('score prompts: rating scales', () => {
   it('thinking: 5 steps from none (0) to all (1); a wrong claim still counts as own thinking', () => {
@@ -74,5 +74,24 @@ describe('score prompts: rating scales', () => {
     expect(scaleScore({ '1': 0.2, '2': 0.6, '3': 0.2 }, CORRECT_SCALE)).toBeCloseTo(0.5);
     expect(scaleScore({ '1': 0.5, '2': 0.5 }, CORRECT_SCALE)).toBeNull();
     expect(scaleScore({ '1': 1, '2': 0, '3': 'x' }, CORRECT_SCALE)).toBeNull();
+  });
+});
+
+describe('score prompts: stated likelihoods (Claude, no token probabilities)', () => {
+  it('same prompt, the single-digit line swapped for one likelihood per option', () => {
+    const p = scorePrompt({ question: 'thinking', text: 'I think so.', previous: 'What do you think?' });
+    const c = statedScoreCall(p);
+    expect(c.system.startsWith(THINKING_SYSTEM.replace(/ Answer with a single digit[^.]*\.$/, ''))).toBe(true);
+    expect(c.system).not.toContain('Answer with a single digit');
+    expect(c.user).toBe(p.messages[0].content);
+    expect(c.schema).toMatchObject({ required: ['1', '2', '3', '4', '5'], additionalProperties: false });
+    expect(statedScoreCall(scorePrompt({ question: 'correct', statement: 'a', reference: 'a' })).system).toContain('from 1 to 3');
+  });
+
+  it('normalised to sum 1; negatives count as 0; a missing option or nothing left is null', () => {
+    expect(statedDistribution({ '1': 2, '2': 2, '3': -1 }, CORRECT_SCALE)).toEqual({ '1': 0.5, '2': 0.5, '3': 0 });
+    expect(statedDistribution({ '1': 1, '2': 0 }, CORRECT_SCALE)).toBeNull();
+    expect(statedDistribution({ '1': 0, '2': 0, '3': 0 }, CORRECT_SCALE)).toBeNull();
+    expect(statedDistribution('1', CORRECT_SCALE)).toBeNull();
   });
 });

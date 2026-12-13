@@ -8,7 +8,7 @@ import { ProviderError } from '../provider';
 import { Anthropic } from './anthropic';
 import { withModelList, type Target } from './http';
 import type { Keys } from './keys';
-import { OpenAICompatible, SCORES_FIX } from './openai';
+import { OpenAICompatible } from './openai';
 import { kindOf, resolve, type OwnSetup, type Role } from './setup';
 import type { JsonCall, JsonMode, ModelApi } from './types';
 
@@ -28,8 +28,6 @@ export interface OwnState {
 
 /** What a role's connection is, ready to call. */
 type Link = { kind: 'off' } | { kind: 'arbor' } | { kind: 'anthropic'; api: Anthropic } | { kind: 'openai-compatible'; api: OpenAICompatible };
-
-export const CLAUDE_NO_SCORES = `Claude's API returns no token probabilities, so an Anthropic connection cannot give scores. ${SCORES_FIX}`;
 
 /** The result of test connection for one role. */
 export type RoleCheck =
@@ -125,7 +123,6 @@ export class OwnProvider implements Provider {
   private readonly scoreWith = async (input: ScoreInput, signal: AbortSignal): Promise<ScoreResult> => {
     const l = this.link('scores');
     if (l.kind === 'arbor') return this.arbor.score!(input, signal);
-    if (l.kind === 'anthropic') throw new ProviderError(CLAUDE_NO_SCORES, 'no_scores');
     if (l.kind === 'off') throw new ProviderError('Scores are off.', 'unknown');
     return this.run(l.api, () => l.api.score(scorePrompt(input), signal));
   };
@@ -177,7 +174,6 @@ export class OwnProvider implements Provider {
       ),
       check('scores', (l) =>
         timed(async () => {
-          if (l.kind === 'anthropic') throw new ProviderError(CLAUDE_NO_SCORES, 'no_scores');
           const { p, model } = await this.run(l.api, () => l.api.score(scorePrompt(TEST_SCORE), signal));
           return { p, model: model ?? '' };
         }),

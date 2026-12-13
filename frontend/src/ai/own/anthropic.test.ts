@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { event, json, sse } from '../../test/backend';
 import { fakeEndpoint } from '../../test/endpoint';
+import { scorePrompt } from '../prompts/score';
 import { ProviderError } from '../provider';
 import { Anthropic, ANTHROPIC_VERSION } from './anthropic';
 import type { JsonCall } from './types';
@@ -125,5 +126,46 @@ describe('anthropic (own key): structured output', () => {
     expect(await api().models()).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5']);
     expect(calls[0]).toMatchObject({ url: `${BASE}/v1/models`, method: 'GET' });
     expect(calls[0].headers.get('anthropic-dangerous-direct-browser-access')).toBe('true');
+  });
+});
+
+describe('anthropic (own key): scores as stated likelihoods', () => {
+  const thinking = scorePrompt({ question: 'thinking', text: 'I think the gradient points uphill.', previous: null });
+  const answer = (t: string) => json({ model: 'claude-haiku-test', stop_reason: 'end_turn', content: [{ type: 'text', text: t }] });
+
+  it('asks for one likelihood per rating at effort low; the score is their expected value', async () => {
+    const calls = fakeEndpoint(() => answer('{"1":0,"2":0,"3":0,"4":0.8,"5":0.2}'), BASE);
+    const r = await api().score(thinking, signal());
+    expect(r.p).toBeCloseTo(0.8);
+    expect(r.model).toBe('claude-haiku-test');
+    expect(r.distribution).toEqual({ '1': 0, '2': 0, '3': 0, '4': 0.8, '5': 0.2 });
+    const body = calls[0].body as { system: string; output_config: { effort: string; format: { schema: { required: string[] } } }; messages: { content: string }[] };
+    expect(body.output_config.effort).toBe('low');
+    expect(body.output_config.format.schema.required).toEqual(['1', '2', '3', '4', '5']);
+    expect(body.system).not.toContain('Answer with a single digit');
+    expect(body.system).toContain('how likely each rating from 1 to 5 is');
+    expect(body.messages[0].content).toContain('I think the gradient points uphill.');
+  });
+
+  it('percents or a sum off 1 are normalised; the correct scale has three options', async () => {
+    fakeEndpoint(() => answer('{"1":60,"2":40,"3":0}'), BASE);
+    expect((await api().score(scorePrompt({ question: 'correct', statement: 'a', reference: 'a' }), signal())).p).toBeCloseTo(0.8);
+  });
+
+  it('a model that rejects effort is asked again without it', async () => {
+    const answers = [json({ type: 'error', error: { type: 'invalid_request_error', message: 'This model does not support the effort parameter.' } }, 400), answer('{"1":1,"2":0,"3":0,"4":0,"5":0}')];
+    const calls = fakeEndpoint(() => answers.shift()!, BASE);
+    expect((await api().score(thinking, signal())).p).toBe(0);
+    expect(calls.map((c) => (c.body as { output_config: object }).output_config)).toEqual([
+      expect.objectContaining({ effort: 'low' }),
+      expect.not.objectContaining({ effort: expect.anything() }),
+    ]);
+  });
+
+  it('a missing rating or nothing to weigh is invalid_output, never a made-up score', async () => {
+    const answers = [answer('{"1":1,"2":0}'), answer('{"1":0,"2":0,"3":0,"4":0,"5":0}')];
+    fakeEndpoint(() => answers.shift()!, BASE);
+    expect((await failure(api().score(thinking, signal()))).code).toBe('invalid_output');
+    expect((await failure(api().score(thinking, signal()))).code).toBe('invalid_output');
   });
 });

@@ -120,3 +120,51 @@ export function scaleScore(probabilities: Record<string, unknown>, scale: Scale)
   }
   return Math.min(1, Math.max(0, sum));
 }
+
+/**
+ * Stated likelihoods (13 Dec 2026, for an Anthropic connection of "own model"): Claude returns no
+ * token probabilities, so it is asked for them instead. Same prompt and scale; the "single digit"
+ * line is swapped for a JSON object with one likelihood per option, constrained by a JSON schema.
+ * Stated likelihoods are less calibrated than token probabilities, and Claude is a different judge
+ * than the backend's fast model: its percents are not comparable with the study's.
+ */
+export interface StatedScoreCall {
+  system: string;
+  user: string;
+  schema: object;
+}
+
+const ANSWER_LINE = /\s*Answer with a single digit[^.]*\.\s*$/;
+
+export function statedScoreCall({ system, messages, scale }: ScorePrompt): StatedScoreCall {
+  const options = Object.keys(scale);
+  const span = `${options[0]} to ${options[options.length - 1]}`;
+  return {
+    system: [
+      system.replace(ANSWER_LINE, ''),
+      `Do not answer with a single digit. Answer with how likely each rating from ${span} is as your answer: one JSON object with a probability from 0 to 1 per rating, together summing to 1.`,
+      'Put almost all of it on the rating you would give; spread it over two neighbouring ratings only when you are really torn between them.',
+    ].join(' '),
+    user: messages.map((m) => m.content).join('\n\n'),
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: options,
+      properties: Object.fromEntries(options.map((o) => [o, { type: 'number' }])),
+    },
+  };
+}
+
+/**
+ * The stated likelihoods → a distribution over the scale's options summing to 1 (negative values
+ * count as 0; percents work too, since everything is divided by the sum). null when an option is
+ * missing or nothing is left to divide.
+ */
+export function statedDistribution(raw: unknown, scale: Scale): Record<string, number> | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const values = Object.keys(scale).map((o) => [o, (raw as Record<string, unknown>)[o]] as const);
+  if (values.some(([, v]) => typeof v !== 'number' || !Number.isFinite(v))) return null;
+  const kept = values.map(([o, v]) => [o, Math.max(0, v as number)] as const);
+  const total = kept.reduce((a, [, v]) => a + v, 0);
+  return total > 0 ? Object.fromEntries(kept.map(([o, v]) => [o, v / total])) : null;
+}

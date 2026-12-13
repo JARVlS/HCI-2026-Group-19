@@ -1,6 +1,7 @@
 import { sseEvents } from '../../lib/api';
-import { ProviderError } from '../provider';
-import { listModels, nameOf, readJson, send, toProviderError, type Target } from './http';
+import { scaleScore, statedDistribution, statedScoreCall, type ScorePrompt } from '../prompts/score';
+import { ProviderError, type ScoreResult } from '../provider';
+import { EndpointError, listModels, nameOf, readJson, send, toProviderError, type Target } from './http';
 import type { ChatCall, JsonCall, ModelApi } from './types';
 
 /**
@@ -9,7 +10,7 @@ import type { ChatCall, JsonCall, ModelApi } from './types';
  * real API): JSON outputs through `output_config.format` (forced tool use returns 400 on newer
  * models), no `temperature`/`top_p` (version 2026-10-21 rejects them), no `thinking`, and no
  * `effort` either (some models, e.g. Claude Haiku 4.5, reject it). Claude returns no token
- * probabilities, so this connection gives no scores.
+ * probabilities, so scores are stated likelihoods instead (`score`, `statedScoreCall`).
  */
 
 export const ANTHROPIC_VERSION = '2026-10-21';
@@ -73,9 +74,44 @@ export class Anthropic implements ModelApi {
     }
   }
 
-  async json<T>(call: JsonCall<T>, signal: AbortSignal) {
+  json<T>(call: JsonCall<T>, signal: AbortSignal) {
+    return this.structured(call, signal);
+  }
+
+  /**
+   * A score without token probabilities: Claude states how likely each option of the scale is
+   * (`statedScoreCall`), and the score is their expected value, as with logprobs. Asked at effort
+   * `low`, so a draft's rating comes back fast; a model that rejects `effort` is asked again without.
+   */
+  async score(prompt: ScorePrompt, signal: AbortSignal): Promise<ScoreResult> {
+    const { system, user, schema } = statedScoreCall(prompt);
+    const call: JsonCall<Record<string, number>> = {
+      name: 'score',
+      system,
+      user,
+      schema,
+      read: (raw) => {
+        const d = statedDistribution(raw, prompt.scale);
+        if (!d) throw new ProviderError('The score did not give a likelihood for every rating.', 'invalid_output');
+        return d;
+      },
+    };
+    let answer: { value: Record<string, number>; model: string };
     try {
-      const body = this.body(call.system, [{ role: 'user', content: call.user }], { output_config: { format: { type: 'json_schema', schema: call.schema } } });
+      answer = await this.structured(call, signal, 'low');
+    } catch (e) {
+      if (!(e instanceof EndpointError && e.status === 400 && /effort/i.test(e.detail))) throw e;
+      answer = await this.structured(call, signal);
+    }
+    const p = scaleScore(answer.value, prompt.scale);
+    if (p === null) throw new ProviderError('The score lacks a likelihood for a rating of the scale.', 'invalid_output');
+    return { p, model: answer.model, distribution: answer.value };
+  }
+
+  private async structured<T>(call: JsonCall<T>, signal: AbortSignal, effort?: 'low') {
+    try {
+      const output_config = { format: { type: 'json_schema', schema: call.schema }, ...(effort && { effort }) };
+      const body = this.body(call.system, [{ role: 'user', content: call.user }], { output_config });
       const data = (await readJson(this.t, await send(this.t, '/v1/messages', { body, headers: this.headers(), signal }))) as {
         model?: unknown;
         stop_reason?: unknown;

@@ -323,6 +323,12 @@ guesses at predict → reveal (a guess can only raise independence). A scale, be
 question gives 0 or 1 on a good model and a weak model's uncertainty otherwise. The analysis keeps
 choosing concepts, reasons and quotes. Scores are stored on the user message; a relabel wins.
 Claude returns no token probabilities, so providers without `score` keep the analysis's numbers.
+*13 Dec 2026, amends the line above for own model:* an Anthropic connection of *own model* now
+scores by **stated likelihoods**: same prompt and scale, Claude answers with one likelihood per
+rating (JSON schema, effort low), weighed into the same expected value; *same as chat* uses
+`claude-haiku-5-5`. Less calibrated than token probabilities and a different judge than the
+backend's fast model, so not comparable with study scores (the model id is logged with each one).
+The group backend's scores (study, live) are unchanged.
 
 *3 Dec 2026, supersedes tier 1 above:* **the model is the only judge.** All deterministic judging
 is removed: `classify.ts` (word rules, underlines, word tooltips), the naive-Bayes word filter

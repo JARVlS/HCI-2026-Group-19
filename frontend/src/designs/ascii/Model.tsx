@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoleCheck, TestReport } from '../../ai/own/provider';
-import { PRESETS, PRESET_IDS, ROLES, canScore, connectionOf, kindOf, type Connection, type OwnSetup, type PresetId, type Role } from '../../ai/own/setup';
+import { PRESETS, PRESET_IDS, ROLES, connectionOf, kindOf, resolve, statesScores, type Connection, type OwnSetup, type PresetId, type Role } from '../../ai/own/setup';
 import { pct } from '../../lib/modes';
 import { useStore } from '../../lib/store';
 import { Check, Radios, lowerProse, useUi } from './ui';
@@ -16,7 +16,7 @@ type Choice = PresetId | 'same' | 'off';
 const ROLE_DESC: Record<Role, string> = {
   chat: 'the tutor’s reply, streamed.',
   analysis: 'who did the thinking, and which concepts grow on the tree. needs json output.',
-  scores: 'the fast thought-along and is-it-right percent. needs token probabilities, which claude does not give.',
+  scores: 'the fast thought-along and is-it-right percent. from token probabilities; claude gives none, so it states how likely each step is.',
 };
 
 const KEY_HINT =
@@ -25,7 +25,7 @@ const KEY_HINT =
 const choiceOf = (r: OwnSetup[Role]): Choice => (typeof r === 'string' ? r : r.preset);
 
 function options(role: Role): { v: Choice; label: string }[] {
-  const presets = PRESET_IDS.filter((p) => role !== 'scores' || PRESETS[p].kind !== 'anthropic');
+  const presets = PRESET_IDS;
   const extra: Choice[] = role === 'chat' ? [] : role === 'analysis' ? ['same'] : ['same', 'off'];
   return [...extra, ...presets].map((v) => ({ v, label: v === 'same' ? 'same as chat' : v === 'off' ? 'off' : PRESETS[v].label }));
 }
@@ -97,9 +97,11 @@ function RoleSetup({ role, setup, set }: { role: Role; setup: OwnSetup; set: (pa
   const r = setup[role];
   const choice = choiceOf(r);
   const pick = (v: Choice) => {
-    if (v !== choice) set({ [role]: v === 'same' || v === 'off' ? v : connectionOf(v) } as Partial<OwnSetup>);
+    if (v !== choice) set({ [role]: v === 'same' || v === 'off' ? v : connectionOf(v, role) } as Partial<OwnSetup>);
   };
   const conn = typeof r === 'string' ? null : r;
+  const resolved = role === 'scores' ? resolve(setup, 'scores') : 'off';
+  const stated = resolved !== 'off' && statesScores(resolved) ? resolved : null;
   return (
     <section className="a-model-role" aria-label={role}>
       <div className="a-set">
@@ -107,9 +109,10 @@ function RoleSetup({ role, setup, set }: { role: Role; setup: OwnSetup; set: (pa
         <Radios<Choice> label={`${role}: where the calls go`} value={choice} onChange={pick} options={options(role)} />
       </div>
       <p className="a-set-desc a-dim">{ROLE_DESC[role]}</p>
-      {role === 'scores' && r === 'same' && !canScore(setup.chat) && (
-        <p className="a-set-desc">
-          <span className="a-fail-mark">!</span> the chat uses anthropic, which cannot give scores: pick off, the group backend or another endpoint.
+      {role === 'scores' && stated && (
+        <p className="a-set-desc a-dim">
+          claude states how likely each step is ({stated.model}{r === 'same' ? ', a fast model for typing' : ''}). a different judge from live’s, so its percents are not
+          comparable with the study’s.
         </p>
       )}
       {conn && kindOf(conn) === 'arbor' && <p className="a-set-desc a-dim">the group’s backend picks the model and counts the group’s token budget.</p>}

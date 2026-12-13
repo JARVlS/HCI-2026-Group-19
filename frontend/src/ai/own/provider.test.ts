@@ -4,7 +4,6 @@ import { event, fakeBackend, json, sse, type Call } from '../../test/backend';
 import { completion, delta, DONE, ENDPOINT, fakeEndpoint, logprobs, type EndpointCall } from '../../test/endpoint';
 import { ArborProvider } from '../arbor/provider';
 import type { AnalyzeInput, ChatRequest } from '../provider';
-import { ProviderError } from '../provider';
 import type { Keys } from './keys';
 import { JSON_MODES } from './openai';
 import { OwnProvider } from './provider';
@@ -79,17 +78,25 @@ describe('own provider: routing by role', () => {
     expect(own.map((c) => c.headers.get('authorization'))).toEqual(['Bearer k-scores']);
   });
 
+  it('scores picked as anthropic get the fast model; chat and analysis keep the chat model', () => {
+    expect(connectionOf('anthropic', 'scores').model).toBe('claude-haiku-5-5');
+    expect(connectionOf('anthropic', 'chat').model).toBe('claude-sonnet-5-5');
+    expect(connectionOf('openai', 'scores').model).toBe('gpt-4.1-mini');
+  });
+
   it('scores off: no score at all, so turns keep the analysis numbers', () => {
     expect(provider({ chat: mine, analysis: 'same', scores: 'off' }).score).toBeUndefined();
     expect(provider({ chat: mine, analysis: 'same', scores: 'same' }).score).toBeTypeOf('function');
   });
 
-  it('scores the same as an Anthropic chat fail loudly: Claude gives no token probabilities', async () => {
-    const { ant } = world({});
-    const e = await provider({ chat: claude, analysis: 'same', scores: 'same' }, { chat: 'k' }).score!({ question: 'thinking', text: 'x', previous: null }, signal()).catch((x) => x);
-    expect(e).toBeInstanceOf(ProviderError);
-    expect([e.code, e.message.includes('no token probabilities')]).toEqual(['no_scores', true]);
-    expect(ant).toHaveLength(0);
+  it('scores the same as an Anthropic chat: Claude states the likelihoods, on the fast model, with the chat key', async () => {
+    const { ant, api } = world({ anthropic: () => json({ model: 'claude-haiku-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: '{"1":0,"2":0,"3":0.5,"4":0.5,"5":0}' }] }) });
+    const r = await provider({ chat: claude, analysis: 'same', scores: 'same' }, { chat: 'k' }).score!({ question: 'thinking', text: 'x', previous: null }, signal());
+    expect([r.p, r.model]).toEqual([0.625, 'claude-haiku-5-5']);
+    expect(ant).toHaveLength(1);
+    expect(ant[0].headers.get('x-api-key')).toBe('k');
+    expect((ant[0].body as { model: string }).model).toBe('claude-haiku-5-5');
+    expect(api).toHaveLength(0);
   });
 
   it('a role on the group backend goes through /api/ai/* (analysis there, chat on the own endpoint)', async () => {
@@ -139,17 +146,24 @@ describe('own provider: test connection', () => {
     expect((await provider({ chat: mine, analysis: 'same', scores: 'off' }).test(signal())).scores).toEqual({ status: 'skipped', why: 'off' });
   });
 
-  it('a model without logprobs: "cannot give scores"; anthropic scores: the same, without a call', async () => {
+  it('a model without logprobs: "cannot give scores"; anthropic scores: tested like any other', async () => {
     world({
       endpoint: (c) => (c.body?.stream ? sse([delta('Hi') + DONE]) : c.body?.logprobs ? json(completion('1')) : json(completion('{"mode":"own","note":null,"words":[]}'))),
-      anthropic: () => json({}, 500),
+      anthropic: (c) =>
+        c.body?.stream
+          ? sse([event('content_block_delta', { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Hi' } }) + event('message_stop', { type: 'message_stop' })])
+          : json({
+              model: 'claude-test',
+              stop_reason: 'end_turn',
+              content: [{ type: 'text', text: (c.body as { output_config: { format: { schema: { required: string[] } } } }).output_config.format.schema.required.includes('mode') ? '{"mode":"own","note":null,"words":[]}' : '{"1":1,"2":0,"3":0}' }],
+            }),
     });
     const r = await provider({ chat: mine, analysis: 'same', scores: 'same' }).test(signal());
     expect(r.analysis).toMatchObject({ status: 'ok', mode: 'schema' });
     expect(r.scores).toMatchObject({ status: 'failed', code: 'no_scores' });
     expect((r.scores as { error: string }).error).toContain('cannot give scores');
     const a = await provider({ chat: claude, analysis: 'same', scores: 'same' }, { chat: 'k' }).test(signal());
-    expect(a.scores).toMatchObject({ status: 'failed', code: 'no_scores' });
+    expect(a.scores).toMatchObject({ status: 'ok', p: 1 });
   });
 
   it('a network failure is reported per role with the fix', async () => {
