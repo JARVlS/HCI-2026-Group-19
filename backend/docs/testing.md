@@ -188,3 +188,4 @@ ID in the table below. Write what you actually saw, not what you expected.
 
 Rule: every PR that adds or changes an endpoint adds or updates its test ID in section 3 (and an
 automatic test), and adds a row here with the result of its own run.
+| 2026-12-13 | Claude (for Leon) | automatic tests (`uv run --group test pytest -q`), config only | branch `hci/anthropic-key-backend` | all pass | `220 passed` | pass | model API switched from Bedrock (`anthropic.claude-sonnet-5`) to the Claude API (`claude-sonnet-5-5`, `claude-haiku-5-5`) with the department key; tests use the fake upstream, the real one is checked after deploy |

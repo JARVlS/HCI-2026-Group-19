@@ -647,14 +647,16 @@ make, an empty `type` or `userId`, an unknown parameter).
 
 - On top of that sits one budget for the whole project: `TOTAL_TOKEN_BUDGET` (900 000), all users
   and all days together. At or above it every call is 429 `total_budget_exceeded` until somebody
-  raises the var. It caps the bill: 900 000 tokens cost at most 10 USD on Sonnet 5 through Bedrock,
+  raises the var. It caps the bill: 900 000 tokens cost at most 9 USD on Sonnet 5.5,
   even if every token were billed at the output price.
 
-**Which model API (stopgap since 16 Nov 2026).** Until the group has its own Anthropic key, the
-deployed Worker calls Claude in Amazon Bedrock. It is the same Messages API, so only three vars
-differ: `ANTHROPIC_BASE_URL`, and both model vars set to `anthropic.claude-sonnet-5` (that account
-has no Sonnet 5.5 and no Haiku 5.5). The `model` field in responses shows what answered. The
-tables below describe the planned setup with an Anthropic key. The fast slot (`/ai/score`) uses
+**Which model API.** Since 13 Dec 2026 the deployed Worker calls the Claude API with the
+department's Anthropic key (`https://api.anthropic.com`, `claude-sonnet-5-5` and `claude-haiku-5-5`),
+as the tables below describe. From 16 Nov to 13 Dec it called Claude in Amazon Bedrock with a
+teammate's key (expired on 13 Dec): the same Messages API, with `ANTHROPIC_BASE_URL`
+`https://bedrock-mantle.eu-north-1.api.aws/anthropic` and both model vars `anthropic.claude-sonnet-5`
+(that account had no Sonnet 5.5 and no Haiku 5.5). Study chats before the switch ran on Sonnet 5 for
+every task; the `model` field in responses and the `usage` table show what answered. The fast slot (`/ai/score`) uses
 Bedrock's OpenAI-compatible endpoint in eu-north-1 (`FAST_BASE_URL`) and does not depend on the
 Anthropic key.
 

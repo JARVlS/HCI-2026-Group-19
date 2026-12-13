@@ -17,13 +17,12 @@ migrations_dir = "migrations"
 # file: use `uv run pywrangler secret put NAME` or the dashboard, and locally .dev.vars (gitignored).
 [vars]
 ENVIRONMENT = "production"
-# Stopgap since 16 Nov 2026, until the group's own Anthropic key exists: the model API is Claude in
-# Amazon Bedrock (same Messages API, key in the secret ANTHROPIC_API_KEY). That account has no
-# Sonnet 5.5 and no Haiku 5.5, so both tasks run on Sonnet 5. With an Anthropic key switch back to:
-#   MODEL_CHAT = "claude-sonnet-5-5", MODEL_ANALYZE = "claude-haiku-5-5",
-#   ANTHROPIC_BASE_URL = "https://api.anthropic.com"
-MODEL_CHAT = "anthropic.claude-sonnet-5"
-MODEL_ANALYZE = "anthropic.claude-sonnet-5"
+# Since 13 Dec 2026 the Claude API with the department's Anthropic key (secret ANTHROPIC_API_KEY).
+# From 16 Nov to 13 Dec the model API was Claude in Amazon Bedrock (a teammate's key, expired):
+# both tasks on "anthropic.claude-sonnet-5", ANTHROPIC_BASE_URL below set to
+# "https://bedrock-mantle.eu-north-1.api.aws/anthropic". Study chats before the switch ran on that.
+MODEL_CHAT = "claude-sonnet-5-5"
+MODEL_ANALYZE = "claude-haiku-5-5"
 # low, medium or high; "none" sends no effort (Claude Haiku 4.5 rejects the parameter with a 400).
 EFFORT_CHAT = "low"
 EFFORT_ANALYZE = "low"
@@ -31,12 +30,10 @@ MAX_TOKENS_CHAT = "4096"
 MAX_TOKENS_JSON = "4096"
 MAX_INPUT_CHARS = "200000"
 DAILY_TOKEN_BUDGET = "200000"
-# All users together, never resets. 900 000 tokens cost at most 10 USD on Sonnet 5 through Bedrock
-# (worst case: every token billed as output at 11 USD per million). Raise it when the money is there.
+# All users together, never resets. 900 000 tokens cost at most 9 USD on Sonnet 5.5
+# (worst case: every token billed as output at 10 USD per million). Raise it when the money is there.
 TOTAL_TOKEN_BUDGET = "900000"
-# Region: eu-north-1 (Stockholm) since 17 Nov 2026, so chat text stays in the EU. The account has
-# Sonnet 5 there as well; us-east-1 was the first region tried, not a requirement.
-ANTHROPIC_BASE_URL = "https://bedrock-mantle.eu-north-1.api.aws/anthropic"
+ANTHROPIC_BASE_URL = "https://api.anthropic.com"
 # The fast slot (POST /api/ai/score, G-Eval-style scores from token probabilities; key in the
 # secret FAST_API_KEY). Any OpenAI-compatible chat completions endpoint that returns `logprobs`
 # works (OpenAI, Groq, a self-hosted vLLM or Ollama). This model was picked on 17 Nov 2026 from a

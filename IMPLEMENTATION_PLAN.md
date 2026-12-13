@@ -1044,6 +1044,10 @@ each time-boxed to half a day, results noted in this file:**
       *Result 16 Nov:* built on the Workers `fetch`, not the SDK; live on the deployed Worker: chat
       and structured JSON (flat and nested schemas) on Claude Sonnet 5 through Amazon Bedrock (the
       stopgap until the group's Anthropic key). Results in `backend/docs/testing.md`.
+      *13 Dec:* the Bedrock key expired mid-study; switched to the Claude API with the department's
+      Anthropic key (`api.anthropic.com`, `claude-sonnet-5-5` chat, `claude-haiku-5-5` analyze/tree/
+      quiz). Study chats before 13 Dec ran on Sonnet 5 for every task: a limitation for the report.
+      The fast slot (`FAST_API_KEY`, Bedrock `zai.glm-4.7`) is unaffected by this change.
 
 **FE housekeeping:**
 - [x] Add `vitest`; tests for `classify.ts` (snapshot of the demo prompts), `retention.ts`.

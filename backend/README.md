@@ -98,18 +98,18 @@ the Worker bundle (pywrangler bundles only `[project.dependencies]`, see `pylock
 
 | Name | Kind | What |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | secret | the key for the model API (today a Bedrock key, see the stopgap note in docs/api.md "Budget and cost") |
+| `ANTHROPIC_API_KEY` | secret | the key for the model API (the department's Anthropic key since 13 Dec 2026; a Bedrock key before, see docs/api.md "Budget and cost") |
 | `SESSION_SECRET` | secret | signs session tokens; changing it logs everybody out |
 | `ADMIN_TOKEN` | secret | for `/api/admin/*` (the CSV export and the logs page) |
 | `FAST_API_KEY` | secret | Bearer key for the fast slot (`FAST_BASE_URL`); read only by `/api/ai/score`, so without it everything else still works |
 | `ENVIRONMENT` | var | shown by `/api/health` |
-| `MODEL_CHAT`, `MODEL_ANALYZE` | var | planned: `claude-sonnet-5-5` for chat, `claude-haiku-5-5` for analyze/tree/quiz; today both `anthropic.claude-sonnet-5` (Bedrock stopgap) |
+| `MODEL_CHAT`, `MODEL_ANALYZE` | var | `claude-sonnet-5-5` for chat, `claude-haiku-5-5` for analyze/tree/quiz (since 13 Dec 2026; both `anthropic.claude-sonnet-5` on Bedrock before) |
 | `EFFORT_CHAT`, `EFFORT_ANALYZE` | var | how much Claude thinks: `low` (also `medium`, `high`), or `none` to send no effort at all (needed for models without the parameter, e.g. Claude Haiku 4.5, which answers 400 "This model does not support the effort parameter") |
 | `MAX_TOKENS_CHAT`, `MAX_TOKENS_JSON` | var | output cap per call (4096); thinking counts against it |
 | `MAX_INPUT_CHARS` | var | max characters of system + messages per call (200000) |
 | `DAILY_TOKEN_BUDGET` | var | tokens per user per UTC day (200000), see docs/api.md "Budget and cost" |
 | `TOTAL_TOKEN_BUDGET` | var | tokens for all users together, never resets (900000, at most 10 USD) |
-| `ANTHROPIC_BASE_URL` | var | planned: `https://api.anthropic.com`; today the Bedrock endpoint; locally the fake API |
+| `ANTHROPIC_BASE_URL` | var | `https://api.anthropic.com` (since 13 Dec 2026; the Bedrock endpoint before); locally the fake API |
 | `MODEL_FAST` | var | the fast slot's model: `zai.glm-4.7` (picked on 17 Nov 2026, see the comment in `wrangler.toml`) |
 | `MODEL_SQUIRREL` | var | the weak model for task `quiz`, on `FAST_BASE_URL`: `zai.glm-4.7`; `none` sends the task to `MODEL_ANALYZE` |
 | `FAST_BASE_URL` | var | OpenAI-compatible API base, `/chat/completions` is appended: `https://bedrock-mantle.eu-north-1.api.aws/v1`; locally the fake API (`http://127.0.0.1:8790/v1`) |
