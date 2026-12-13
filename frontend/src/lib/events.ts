@@ -189,6 +189,19 @@ export type UsageEvent =
   /** An uncaught error or rejected promise (at most MAX_ERRORS per visit). */
   | Ev<'client_error', { message: string; source: string; line: number | null }>
   | Ev<'events_dropped', { count: number }>
+  /* The study's debrief page (`src/debrief/`, M15), design `debrief`: a curious child's questions, Sonnet's grade, the rating items. */
+  | Ev<'debrief_start', { topics: string[]; participantId: string | null }>
+  /** One answer to the child: `n` the question's number in its topic, `ms` from the question shown to the answer sent. */
+  | Ev<'debrief_turn', { topic: string; n: number; question: string; answer: string; chars: number; ms: number }>
+  /** The child's thank-you that ends a topic; `early`: it had nothing left to ask before the last question. */
+  | Ev<'debrief_close', { topic: string; text: string; questions: number; early: boolean }>
+  /** Sonnet's overall rating of a topic's answers (1–5); `error` when grading failed (then the scores are null). `answers`: how many `debrief_answer_grade` follow. */
+  | Ev<'debrief_grade', { topic: string; detail: number | null; correctness: number | null; comment: string; answers: number; model: string | null; error: string | null }>
+  /** Sonnet's rating of one answer: `n` as in `debrief_turn`. */
+  | Ev<'debrief_answer_grade', { topic: string; n: number; detail: number; correctness: number; note: string }>
+  /** One rating item: its number and text, the value 1–5 (low … high) and the comment. */
+  | Ev<'debrief_item', { item: number; text: string; value: number; low: string; high: string; comment: string }>
+  | Ev<'debrief_done', { ms: number }>
   /* The pointer (`pageEvents.ts` for clicks, the ASCII design's `restOn` for hovers): positions and fixed names, never text. */
   /**
    * A primary press (mouse, touch, pen) anywhere on the page. `x`, `y`: in the viewport (px), with its

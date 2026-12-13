@@ -360,6 +360,9 @@ code {
 .l-g-replies {
   --g: var(--ai);
 }
+.l-g-debrief {
+  --g: var(--focus);
+}
 .l-g-tree-pane,
 .l-g-navigation,
 .l-g-page,

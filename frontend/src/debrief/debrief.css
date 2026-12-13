@@ -1,0 +1,285 @@
+/* ───────────── Study debrief (/debrief) ─────────────
+ * The ASCII design's voice on a plain scrolling page: one monospace font, ink on paper, green =
+ * the participant, violet = the child (the model). Colour tokens as in designs/ascii/ascii.css.
+ * Every class is prefixed `d-` and scoped under `.debrief`.
+ */
+.debrief {
+  color-scheme: light;
+  --bg: #f2f0e9;
+  --surface: #f9f8f3;
+  --surface-2: #e8e5db;
+  --text: #1c1b18;
+  --text-2: #45423b;
+  --text-3: #6c685f;
+  --rule: #d3cec1;
+  --you: #1f7a4c;
+  --you-soft: #d9eadf;
+  --ai: #6a4dc6;
+  --ai-soft: #e6e0f6;
+  --focus: #2f6fde;
+  --err: #b3261e;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  .debrief {
+    color-scheme: dark;
+    --bg: #11110f;
+    --surface: #191916;
+    --surface-2: #23221e;
+    --text: #e8e5dc;
+    --text-2: #bdb9ae;
+    --text-3: #8e8a7f;
+    --rule: #33322c;
+    --you: #4fc38a;
+    --you-soft: #16301f;
+    --ai: #a993f3;
+    --ai-soft: #262040;
+    --focus: #6aa0ff;
+    --err: #f2b8b5;
+  }
+}
+
+html,
+body {
+  margin: 0;
+}
+.debrief {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/22px var(--mono);
+  font-variant-ligatures: none;
+  -webkit-font-smoothing: antialiased;
+}
+.debrief *,
+.debrief *::before,
+.debrief *::after {
+  box-sizing: border-box;
+}
+:where(.debrief) :where(button, input, textarea) {
+  font: inherit;
+  color: inherit;
+}
+.debrief :focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 2px;
+}
+.d-main {
+  max-width: 72ch;
+  margin: 0 auto;
+  padding: 24px 16px 64px;
+}
+.d-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1ch 2ch;
+  align-items: baseline;
+  justify-content: space-between;
+  border-bottom: 1px dashed var(--rule);
+  margin-bottom: 16px;
+}
+.d-title {
+  font-size: inherit;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+.d-dim {
+  color: var(--text-3);
+}
+.d-error {
+  color: var(--err);
+}
+.d-row {
+  display: flex;
+  gap: 1ch;
+  flex-wrap: wrap;
+}
+.d-row .d-input {
+  flex: 1 1 20ch;
+}
+
+/* Buttons in the ASCII style: [ label ] */
+.d-btn {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.d-btn::before {
+  content: '[ ';
+  color: var(--text-3);
+}
+.d-btn::after {
+  content: ' ]';
+  color: var(--text-3);
+}
+.d-btn:hover:not(:disabled) {
+  color: var(--text);
+}
+.d-btn:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.d-primary {
+  color: var(--you);
+  font-weight: 700;
+}
+.d-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: var(--focus);
+  text-decoration: underline;
+}
+
+.d-input {
+  width: 100%;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+}
+textarea.d-input {
+  resize: vertical;
+  min-height: 88px;
+}
+.d-input:focus {
+  border-color: var(--you);
+  outline: none;
+}
+
+/* The conversation with the child */
+.d-log {
+  list-style: none;
+  margin: 8px 0 16px;
+  padding: 0;
+}
+.d-log p {
+  margin: 0 0 12px;
+  padding: 6px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.d-child {
+  border-left: 2px solid var(--ai);
+  background: var(--ai-soft);
+}
+.d-you {
+  border-left: 2px solid var(--you);
+  background: var(--you-soft);
+  margin-left: 4ch !important;
+}
+.d-who {
+  font-weight: 700;
+  margin-right: 1ch;
+}
+.d-child .d-who {
+  color: var(--ai);
+}
+.d-you .d-who {
+  color: var(--you);
+}
+.d-answer {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.d-count {
+  margin-top: 16px;
+  font-size: 12px;
+}
+
+/* Rating items */
+.d-items {
+  display: grid;
+  gap: 16px;
+}
+.d-item {
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px dashed var(--rule);
+  background: var(--surface);
+  display: grid;
+  gap: 8px;
+}
+.d-item legend {
+  padding: 0 1ch;
+  font-weight: 700;
+}
+.d-scale {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(5, auto) minmax(0, 1fr);
+  align-items: start;
+  gap: 4px 1ch;
+}
+.d-end {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-2);
+  padding-top: 6px;
+}
+.d-low {
+  text-align: right;
+}
+.d-point {
+  display: grid;
+  justify-items: center;
+  cursor: pointer;
+}
+.d-point input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.d-point span {
+  display: inline-block;
+  min-width: 4ch;
+  padding: 4px 0;
+  text-align: center;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+}
+.d-point:hover span {
+  border-color: var(--text-3);
+}
+.d-point.on span {
+  background: var(--you);
+  border-color: var(--you);
+  color: var(--bg);
+  font-weight: 700;
+}
+.d-point input:focus-visible + span {
+  outline: 1px solid var(--focus);
+  outline-offset: 2px;
+}
+.d-mid {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+/* Narrow screens: the end labels go above and below the numbers */
+@media (max-width: 520px) {
+  .d-scale {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .d-end {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+  .d-low {
+    text-align: left;
+    order: -1;
+  }
+  .d-high {
+    text-align: right;
+  }
+  .d-point span {
+    width: 100%;
+  }
+  .d-you {
+    margin-left: 2ch !important;
+  }
+}

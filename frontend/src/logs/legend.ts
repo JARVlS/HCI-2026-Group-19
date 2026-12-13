@@ -8,7 +8,7 @@ import type { UsageEvent } from '../lib/events';
 
 export type EventType = UsageEvent['type'];
 
-export const GROUPS = ['writing', 'replies', 'tree pane', 'navigation', 'page'] as const;
+export const GROUPS = ['writing', 'replies', 'tree pane', 'navigation', 'page', 'debrief'] as const;
 /** `other`: a type the catalogue does not have (older events, or a test's). */
 export type Group = (typeof GROUPS)[number] | 'other';
 
@@ -18,6 +18,7 @@ export const GROUP_WHAT: Record<Group, string> = {
   'tree pane': 'the knowledge pane and the forest',
   navigation: 'chats, sheets, commands, keys and settings',
   page: 'the browser tab, the window, errors and the log itself',
+  debrief: 'the study debrief at /debrief: the child’s questions and the answers, the grade, the rating items',
   other: 'types the catalogue does not know (older events)',
 };
 
@@ -105,6 +106,13 @@ export const LEGEND: Record<EventType, LegendLine> = {
   events_dropped: { group: 'page', what: 'the log queue on the device was full and dropped this many old events.' },
   click: { group: 'page', what: 'a press or tap: where in the window, the part of the page, what was pressed (tag and class, no text), time since the previous click (up to 10 s).', noise: true },
   hover: { group: 'page', what: 'the pointer left something that reacts to hover (a message, a leaf, a tree, a hint, a radial option): how long it stayed.', noise: true },
+  debrief_start: { group: 'debrief', what: 'the debrief began: its topics and the participant id.' },
+  debrief_turn: { group: 'debrief', what: 'an answer to the child: the topic, the question number, the question, the answer and how long it took.' },
+  debrief_close: { group: 'debrief', what: "the child's thank-you that ended a topic, how many questions it asked, and whether it stopped early." },
+  debrief_grade: { group: 'debrief', what: "sonnet's overall rating of a topic's answers, 1 to 5 for detail and correctness, with a comment (never shown to the participant)." },
+  debrief_answer_grade: { group: 'debrief', what: "sonnet's rating of one answer: detail and correctness 1 to 5 and a short note." },
+  debrief_item: { group: 'debrief', what: 'one rating item: its text, the value from 1 (low, left) to 5 (high, right) and the comment.' },
+  debrief_done: { group: 'debrief', what: 'the rating items were submitted: the time from start to finish.' },
 };
 
 const line = (type: string): LegendLine | undefined => (Object.hasOwn(LEGEND, type) ? LEGEND[type as EventType] : undefined);

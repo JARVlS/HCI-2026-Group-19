@@ -1712,6 +1712,21 @@ phone width, light and dark; smoke test of `/sync` with materials and priors.
 (§7 Q4), the team uploads that lecture once, ships the outline with the build, and every
 participant only does the check-in: a covariate for the A/B analysis at about one minute's cost.
 
+### M15 Study debrief (FE + BE task, 13 Dec 2026, Leon) ⇢ M6
+Goal: after the task, measure understanding without the judge under test (ADR-9 threat 1) and ask
+the questionnaire items, all into the participant's usage log.
+- [x] `/debrief?pid=…`: a curious five-year-old (Sonnet, task `chat`) asks about the tree's mass,
+      then the birds' way south, at most 5 questions per topic, led by the answers.
+- [x] Sonnet grades each topic out of sight (new backend task `debrief`: a JSON task on
+      `MODEL_CHAT`), 1–5 detail and correctness, per answer and overall.
+- [x] Five rating items, 1–5 with a comment (item 4: prototype A … B).
+- [x] Events `debrief_*` in the participant's log (design `debrief`), on `/logs` and in the CSV.
+Accept: a participant finishes both topics and the items; `/logs` shows one `debrief` visit for
+that user with 2 × ≤5 `debrief_turn`, 2 `debrief_grade` (+ per answer), 5 `debrief_item`.
+Test: `npm test` (flow, prompts, items, log); the whole flow against a local Worker with the fake
+model (13 Dec: 10 turns, 2 grades, events listed by `/api/admin/events`); one real run with a test
+pid after deploy. *Open:* the grading rubric is a draft until the team checks a few grades by hand.
+
 ### Stretch (post-study)
 - **S2 Desktop shell (ADR-11):** Electron wrapper around the same build; providers in the main
   process over IPC; ChatGPT plan via `@siwc/local`; local model discovery; keys in the OS keychain.
