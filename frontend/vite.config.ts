@@ -22,8 +22,9 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     base: './',
     define: Object.fromEntries(missing.map(([name, value]) => [`import.meta.env.${name}`, JSON.stringify(value)])),
-    // Two pages: the app, and the study team's logs page (`logs.html`, served at /logs; src/logs/).
-    // Paths relative to this folder, where `npm run build` runs.
-    build: { rolldownOptions: { input: { index: 'index.html', logs: 'logs.html' } } },
+    // Three pages: the app, the study team's logs page (`logs.html`, served at /logs; src/logs/) and
+    // the study debrief (`debrief.html`, at /debrief; src/debrief/). Paths relative to this folder,
+    // where `npm run build` runs.
+    build: { rolldownOptions: { input: { index: 'index.html', logs: 'logs.html', debrief: 'debrief.html' } } },
   };
 });

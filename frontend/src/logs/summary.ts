@@ -147,6 +147,17 @@ const DESCRIBE: { [T in EventType]: (p: PayloadOf<T>) => Summary } = {
   events_dropped: (p) => s(join(count(p.count, 'event'))),
   click: (p) => s(join(p.region, p.target, isNum(p.x) && isNum(p.y) ? `at ${p.x},${p.y}` : null, secs(p.sincePrev, '+'), yes(p.typed, 'typed before'), p.pointer !== 'mouse' ? p.pointer : null)),
   hover: (p) => s(join(p.name, p.name === 'radial' ? p.id : null, secs(p.ms))),
+  debrief_start: (p) => s(join(labels(p.topics), p.participantId && `participant ${word(p.participantId)}`)),
+  debrief_turn: (p) => s(join(p.topic, isNum(p.n) ? `question ${p.n}` : null, count(p.chars, 'char'), secs(p.ms, 'after ')), ['question', p.question], ['answer', p.answer]),
+  debrief_close: (p) => s(join(p.topic, count(p.questions, 'question'), yes(p.early, 'ended early')), ['child', p.text]),
+  debrief_grade: (p) =>
+    s(
+      join(p.topic, isNum(p.detail) ? `detail ${p.detail}/5` : null, isNum(p.correctness) ? `correctness ${p.correctness}/5` : null, p.model, p.error && `failed: ${word(p.error)}`),
+      ['comment', p.comment],
+    ),
+  debrief_answer_grade: (p) => s(join(p.topic, isNum(p.n) ? `answer ${p.n}` : null, isNum(p.detail) ? `detail ${p.detail}/5` : null, isNum(p.correctness) ? `correctness ${p.correctness}/5` : null), ['note', p.note]),
+  debrief_item: (p) => s(join(isNum(p.item) ? `item ${p.item}` : null, isNum(p.value) ? `${p.value}/5` : null, p.low && p.high && `${word(p.low)} … ${word(p.high)}`), ['item', p.text], ['comment', p.comment]),
+  debrief_done: (p) => s(join(secs(p.ms, 'after '))),
 };
 
 /** An event of a type the catalogue does not know: its fields as `name value`, long strings as texts. */
