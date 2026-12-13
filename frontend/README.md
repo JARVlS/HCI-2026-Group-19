@@ -5,18 +5,11 @@ Arbor is a web app for learning with LLM chats. It looks like an overlay on a ch
 1. **Awareness: who is doing the thinking?** A model labels every prompt as *your thinking* ●, *thinking together* ◑ or *delegated to AI* ○, reading it in the light of the tutor's last reply. Arbor can hide the answer to a delegated prompt until you have guessed (predict → reveal).
 2. **Organisation: a knowledge tree, zoomable to a forest.** Each prompt you send becomes a node of the chat's tree, with a short name, placed where it fits best by our HCI Milestone 3 (see [Knowledge trees](#knowledge-trees-our-m3-adr-18)): a broad question opens a tree, a follow-up hangs under what it follows, and a later broad question can take earlier ones under it. Filled glyphs are prompts where you did the thinking; hollow ones are the AI's. Zoom out to see all your trees as a forest, grouped into groves and connected by roots (shared concepts). Chats from before 3 Dec 2026 keep their concept trees (one leaf per concept).
 
-The prototype shows Arbor on top of a generic chat app: the ascii design as a chat with a sidebar (hide / show it with the panel icon), the classic design inside a mock browser window. The answers come from one of two providers: the **scripted** assistant ("Wizard of Oz"), which runs offline and behaves the same way for every test participant, or **live** Claude through the group's backend (see [Live answers](#live-answers-provider-arbor)). In live mode your chats, trees and labels are saved on the backend and come back on the next visit; the scripted demo saves nothing (see [Demo and live](#demo-and-live-what-is-saved-where)). The plan for the rest (full turn analysis, study setup) is in [`../IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md).
+The prototype shows Arbor on top of a generic chat app: the ascii design as a chat with a sidebar (hide / show it with the panel icon). The answers come from one of two providers: the **scripted** assistant ("Wizard of Oz"), which runs offline and behaves the same way for every test participant, or **live** Claude through the group's backend (see [Live answers](#live-answers-provider-arbor)). In live mode your chats, trees and labels are saved on the backend and come back on the next visit; the scripted demo saves nothing (see [Demo and live](#demo-and-live-what-is-saved-where)). The plan for the rest (full turn analysis, study setup) is in [`../IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md).
 
-## Design styles
+## Design
 
-Arbor comes in several design styles that share one core: the conversation, the judge and the scripted assistant live in one store (`src/lib/`, `src/data/`), and each style is its own UI under `src/designs/`. Switch with `?design=ascii|classic`, in settings, or by typing `/design classic`. The conversation carries over, so you can compare styles side by side in a user test.
-
-| Style | What it is |
-|---|---|
-| **ascii** (default) | Everything on one character grid, in one monospace voice. Minimal chrome, keyboard first, and a set of interaction concepts built for the medium (see below). |
-| **classic** | The first iteration: a mock browser with a chat app and the Arbor side panel, an SVG tree with hover tooltips, and the zoomable SVG forest. It has the newer additions too: the squirrel, which you can hover and poke for tips like in the ASCII style. |
-
-To add a style, create `src/designs/<name>/App.tsx` (default export, reads `useStore()`), add it to `DESIGNS` in `src/App.tsx` and to the `Design` type in `src/lib/types.ts`. Prefix its CSS classes so styles never collide.
+Arbor has one design, **ascii**: everything on one character grid, in one monospace voice. Minimal chrome, keyboard first, and a set of interaction concepts built for the medium (see below). The conversation, the judge and the scripted assistant live in one store (`src/lib/`, `src/data/`); the UI is `src/designs/ascii/`. The first iteration, the **classic** design (a mock browser with an SVG tree and forest), was removed on 13 Dec 2026 (plan §9 S5); it is in the git history before that date. A saved `design: classic` loads as ascii.
 
 ### Interaction concepts in the ASCII style
 
@@ -32,7 +25,7 @@ Press `?` in the app for the same list, each with a *try it* button that sets up
 | 06 | **Semantic zoom** | Overview first, zoom & filter, details on demand | Pinch out or press `f`: the camera pulls back from your tree to the forest, where every chat is a crown of glyphs. Hover a tree and labelled roots run to chats that share a concept; zoom in for the full tree and a "revisit, most faded first" list. |
 | 07 | **Drawn links** | Brushing & linking | Hover a message and a line is drawn in box characters to the leaves it grew; hover a leaf and the line finds its message, pointing up or down if it is scrolled away. |
 | 08 | **Relabel in place** | User control, error recovery | Click the glyph next to a message: the analysis's reasons, with your own words underlined where it quotes them, and you can relabel it. The tree regrows. |
-| 09 | **Command line** | Flexibility & efficiency, recognition over recall | `/` lists every command with what it does (`/quiz`, `/hint`, `/forest`, `/time 1w`, `/why`, `/nudge`, `/design`, …). `tab` cycles demo prompts; the faint hint for it above the prompt only shows while the prompt (a drawn box) has focus, so nobody clicks it for the input. |
+| 09 | **Command line** | Flexibility & efficiency, recognition over recall | `/` lists every command with what it does (`/quiz`, `/hint`, `/forest`, `/time 1w`, `/why`, `/nudge`, `/model`, …). `tab` cycles demo prompts; the faint hint for it above the prompt only shows while the prompt (a drawn box) has focus, so nobody clicks it for the input. |
 | 10 | **Squirrel** | Ambient presence, non-judgmental tone, details on demand, retrieval practice | A squirrel in characters holds an acorn in the glyph language, lifts it when an answer is veiled and hops when you think for yourself. On its own it moves only when something changes. Hover it and it notices you once (ear twitch, blink, a ripple down the tail); poke it and it tosses its acorn and cycles through tips, each with an action: the leaf that is least yours (*quiz me*), what would fade (*skip ahead*), the forest. Poke it too often and it gets dizzy. After a quiet moment it offers things to ask or explore, after a longer one it quizzes you on what would fade next: see [The squirrel](#the-squirrel). |
 | 11 | **Chats ↔ trees ↔ leaves** | Two-way links, information scent | Every chat is kept. `c` (or `/chats`) lists them by day, each with the crowns of the trees it grew; `/new` starts one, `/title` renames it. A chat names the trees it grew under its title; a tree in the forest lists the chats it was *grown in*; a leaf touched by several messages lists them (chat · snippet · date). Pick one and you land in that chat, on that message. |
 | 12 | **Radial navigation** | Marking menu (Kurtenbach & Buxton), Fitts's law, novice → expert | Hold `alt` (`option` on a Mac) and a pie of eight slices opens at the pointer, each slice holding its label: ↑ chat · ↗ chats · → tree · ↘ forest · ↓ quiz · ↙ concepts · ← settings · ↖ new chat. Point toward one and let go; release in the centre (the hub, 40 px) or `esc` to cancel. The places never move, so the hand learns them, and experts flick (alt + a quick move + release) without the ring ever being drawn. Rest on *chats* and the five most recent other chats fan out. While it is open, arrows or `1`–`8` pick and ↵ confirms. On touch, press and hold on empty space. Typing is safe: AltGr (`@ { \| [` on Swiss and German keyboards), option + a key (option+⌫) and alt+tab never open it. See [Navigation](#navigation). |
@@ -71,7 +64,7 @@ With `arbor`, the answers are Claude through the backend relay (`../backend/docs
 - **Chat:** streamed over SSE. The tutor prompt (`src/ai/prompts/chat.ts`) follows the judge's label for your message (none yet: it explains and reacts to your own idea first) (your own reasoning: it reacts to it first; exploring: it explains and hands a question back; delegating: it answers fully; a hint request: a hint only), the nudge level (off or Arbor paused: a plain assistant) and study mode. `esc` (or `/stop`) cancels the request itself.
 - **Analysis:** after each message one structured call (`src/ai/prompts/analyze.ts`, schema in `src/ai/schemas/turnAnalysis.ts`) labels who did the thinking, with reasons and quoted evidence, and names up to three concepts, each an existing node of your graph or a new one. That is what grows the leaves; the first message of a chat also picks its subject (the grove). An answer that does not fit the schema counts as a failed analysis, and the score's label stays.
 - **Start:** your saved chats load and the one you changed last opens (see below). The `tab` prompts are three generic ones instead of the script's.
-- **Errors:** a failed reply shows `! failed · <why> · r retry` (classic: the reason and *Retry*). A used-up budget says whether it is your daily budget (resets at midnight UTC) or the project's total budget.
+- **Errors:** a failed reply shows `! failed · <why> · r retry`. A used-up budget says whether it is your daily budget (resets at midnight UTC) or the project's total budget.
 - **Predict → reveal** works on the stream: the answer keeps arriving under the veil, and a reveal shows what is there so far while the rest streams in. A guess is scored once the reply is complete (see [Fast and slow](#fast-and-slow-how-a-turn-is-judged)).
 
 Leaf quizzes (`q`, the squirrel's *quiz me*, the forest, `/quiz`) open the squirrel's [quiz card](#the-squirrel), which you grade yourself. Not in live mode yet: a quiz in the chat whose answer the tutor grades (M5); *make it yours* → *quiz me* sends a plain chat message. Also not yet: "make it yours" after an answer, and sending study events. Since 3 Dec 2026 the trees of new prompts come from M3 (ADR-18), with one more model call per prompt (the tree judge).
@@ -90,7 +83,7 @@ Every live message costs tokens from the group's budget: one chat call, one anal
 
 ## Your own model (provider `own`)
 
-*answers: own model* in settings (or `?provider=own`, or `/provider own`) is live mode with your own model: your chats are still saved on the group's backend and come back as with `arbor`, but every model call goes from your browser straight to an endpoint you choose, with your key. The group's backend sees the saving and loading calls (`/api/session`, `/api/state`, `/api/sync`, messages) and the usage log (`/api/events`, which carries your messages, drafts and guesses too, see [Usage log](#usage-log)), never a model call and never your key (the log has only the host of each endpoint). Set it up in the ASCII style: settings → answers → own model → *set up your model*, or `/model` (code: `src/ai/own/`, the sheet: `src/designs/ascii/Model.tsx`). The classic style shows the choice and says where to set it up.
+*answers: own model* in settings (or `?provider=own`, or `/provider own`) is live mode with your own model: your chats are still saved on the group's backend and come back as with `arbor`, but every model call goes from your browser straight to an endpoint you choose, with your key. The group's backend sees the saving and loading calls (`/api/session`, `/api/state`, `/api/sync`, messages) and the usage log (`/api/events`, which carries your messages, drafts and guesses too, see [Usage log](#usage-log)), never a model call and never your key (the log has only the host of each endpoint). Set it up in settings → answers → own model → *set up your model*, or `/model` (code: `src/ai/own/`, the sheet: `src/designs/ascii/Model.tsx`).
 
 **Three roles, one connection each.** A turn makes three kinds of model calls, and each can go somewhere else:
 
@@ -147,7 +140,7 @@ The model is the only judge (ADR-6, amended 3 Dec 2026): no word rules, no word 
 2. **The thinking score of a message** (`Provider.score`, prompts and scales in `src/ai/prompts/score.ts`): the fast model (`zai.glm-4.7`) rates the message, read after the **tutor's previous message and nothing else** (start and end of a long reply are kept, so a question at its end survives), on a **rating scale**: *how much of the thinking in this message is the student's own?*, from 1 = none (hands the work over: a summary, a solution, a bare fact) through 2 = little (a why or how question without an own idea), 3 = some (asks for a hint or a quiz, or a vague idea) and 4 = much (an own claim, guess or prediction) to 5 = all (own reasoning or a worked attempt). Whether the student is right does not matter here: a wrong claim is still their own thinking. An answer to a question the tutor asked is the student's own, however short (*the second one*, a number); *idk*, *yes please* or *just tell me* is not. A follow-up that builds on or probes the reply is thinking along; a bare hand-over or an unrelated request is not. A quoted question followed by an answer is rated on the answer. The model answers with one digit; the backend (`POST /api/ai/score`) returns how likely each digit was as that answer, and the score is the sum of each digit's probability times its weight (0, 25, 50, 75, 100 %), as in G-Eval. That is the message's **thought along** percent. It sets the label (yours from 67 %, delegated up to 20 %, together in between: `OWN_FROM` and `AI_UP_TO` in `src/lib/modes.ts`), the independence of every concept the message touched, and the *who's thinking* bar, trail and status line. A second scale, *is it right?* (right 100 %, partly right 50 %, wrong or no answer 0 %), runs once the reply is complete: for an own claim that the analysis found gradable (judged against the tutor's answer), and for a guess at predict → reveal. A revealed guess is also rated on the first scale (with the question as context): a real guess raises the percent, it never lowers it, and "no idea" stays at 0. A call takes about 0.4 s (median of 80 eval calls), but the fast model is sometimes slow: 7 of those 80 took 3 to 42 s, and the why then shows *…* until the score lands.
 3. **Turn analysis, slow** (Claude, `analyze`): which concepts the message is about, where they go in the graph, reasons and quoted evidence. With scores it no longer decides the numbers; whichever of the two lands first, the result is the same.
 
-What you see: the *why* of a message says *thought along 75%* and, when graded, *right 0%*; under a revealed answer the guess shows *right 100% · thought along 91%* (classic: a note under the answer), and *with your guess* when the guess changed the label. On its way: *…*; failed: *not checked*, and the analysis's numbers stay. A relabel by you always wins over a score. The scores are saved with the message (`scores` on the user message), so they are back after a reload.
+What you see: the *why* of a message says *thought along 75%* and, when graded, *right 0%*; under a revealed answer the guess shows *right 100% · thought along 91%*, and *with your guess* when the guess changed the label. On its way: *…*; failed: *not checked*, and the analysis's numbers stay. A relabel by you always wins over a score. The scores are saved with the message (`scores` on the user message), so they are back after a reload.
 
 Why a scale and not a yes/no question: a good model answers *did the student think along, yes or no?* with 0 or 1, so there is no percent left; a weak model gives numbers in between, but they are its uncertainty, not a degree (it put short wrong claims like "My guess is that antibiotics kill viruses" at 18 %, the one case this tool must never punish). On the scale the same claims land at 72 to 79 %. Why a second model at all: Claude's API returns no token probabilities, so Claude cannot give these scores. A provider without `score` (the scripted demo; *own model* with scores off) keeps the analysis's own numbers, and a guess counts as *thinking together* as before.
 
@@ -167,7 +160,7 @@ The squirrel (ASCII design) helps in two ways. Both use the structured tasks `su
 
 **What a grade does** (`lib/retention.ts`, illustrative like the rest of that model): the leaf's age counts from the review, and its time constant is multiplied by 0.5 (again), 1.2 (hard), 2 (good) or 3 (easy), between 1 and 365 days. The scrubber, the faded letters, fallen leaves and the forest follow. A message about the leaf afterwards never leaves it below what the model gives it anyway. A quiz adds **no chat message and no concept attempt**, so leaf glyphs and *who's thinking* do not change. **Reviews stay in this browser** (localStorage `arbor.reviews.v1`, per participant and condition in a study; filed under the leaf's concept id): they are not synced, so another device does not know them. The demo keeps them in memory only.
 
-**When it keeps quiet.** With nudges `off`, arbor paused or the squirrel hidden (`/squirrel`) nothing happens by itself; a quiz by hand still works unless arbor is paused. Never on a hidden page, while a reply is on its way, over another screen, sheet, pop-up, the intro, the tour or the radial menu, while an answer is veiled or the tutor waits for a quiz answer. Ideas are only made while the pane is open. It behaves the same in both [prototypes](#the-studys-two-prototypes-a-and-b); it never reads the draft (a quiz only asks whether the prompt is empty). The classic design has none of this.
+**When it keeps quiet.** With nudges `off`, arbor paused or the squirrel hidden (`/squirrel`) nothing happens by itself; a quiz by hand still works unless arbor is paused. Never on a hidden page, while a reply is on its way, over another screen, sheet, pop-up, the intro, the tour or the radial menu, while an answer is veiled or the tutor waits for a quiz answer. Ideas are only made while the pane is open. It behaves the same in both [prototypes](#the-studys-two-prototypes-a-and-b); it never reads the draft (a quiz only asks whether the prompt is empty).
 
 **Cost.** One `suggest` call per chat state (a failed one is not repeated for that state) and one `quiz` call per question. No polling. Requests carry the last 4 messages at most (a quiz: the exchange that grew the leaf, if loaded), each cut to 600 characters, start and end kept. After a used-up budget, a refused key or 3 failures in a row the squirrel stops calling by itself for the visit, without a word; a quiz you ask for still tries and says why it cannot. The answers are not streamed and are shown as plain text.
 
@@ -232,7 +225,7 @@ localStorage keys: `arbor.reviews.v1` (quiz reviews, [the squirrel](#the-squirre
 | forest → a tree → *grown in* | the chats this tree grew from; click one to open it |
 | click or `↵` on a leaf | one message: open its chat at the message; several: list them (chat · snippet · date) to pick one, in any chat |
 
-The classic style's sidebar opens these chats too, and its *New chat* button starts one. In the demo, the past chats of the forest have no transcript: opening one says so (classic: it opens their tree in the forest, as before).
+In the demo, the past chats of the forest have no transcript: opening one says so.
 
 ## Navigation
 
@@ -249,7 +242,7 @@ Every screen is a view (`src/lib/nav.ts`, IMPLEMENTATION_PLAN.md ADR-13) with it
 
 Rules: the store holds the view (`ui.view`) and only `app.navigate()` changes it; `src/lib/history.ts` mirrors it in the hash (one history entry per change) and follows back/forward. `esc` and × on an overlay go back where you came from (or to the chat when there is no earlier entry in the app). The settings pop-up has a URL but never an entry of its own, so a click outside it is never undone by a late `history.back()`. The study parameters (`?pid&cond&…`) stay in the query string. The old `?view=forest&tree=` still works; a hash wins over it.
 
-The radial menu: the gesture is a pure state machine (`src/lib/altGesture.ts`, every typing rule has a test), bound to the window in `src/designs/ascii/useAltGesture.ts` and drawn by `src/designs/ascii/Radial.tsx` (wedges in `WEDGE_LIST`). The classic design has no radial menu (it only has to compile, §8 of the plan) but its forest and back button use the same views.
+The radial menu: the gesture is a pure state machine (`src/lib/altGesture.ts`, every typing rule has a test), bound to the window in `src/designs/ascii/useAltGesture.ts` and drawn by `src/designs/ascii/Radial.tsx` (wedges in `WEDGE_LIST`).
 
 ## Usage log
 
@@ -263,7 +256,7 @@ What the log can answer, how to derive the study measures and what is still miss
 
 | From | Events |
 |---|---|
-| the store, in every design (`eventsOf` turns each state change into events) | `session_start` (counts, window size, theme, signed in; `userAgent`, `language`, `timeZone`, `screenWidth`, `screenHeight`, `pixelRatio`, `touch`, `search` (the URL parameters the app started with; none carries a secret), `referrer`), `turn_sent` (text, length, words, label, the composer's thinking percent, `squirrel`: [a squirrel idea](#the-squirrel) sent `unchanged` or `edited`, else null), `reply_first` (ms from send to the first text), `reply_done` (text, length, ms since sent, model, stopped), `turn_error`, `turn_stopped`, `retry`, `analysis_shown` (the labels it was judged on, its reasons, new concepts and their labels, new trees), `analysis_failed`, `score` (percent, model), `relabel`, `veil_shown`, `reveal` (the guess, its length, ms veiled), `veil_skip`, `nudge_shown` (classic), `setting_changed` (`own`: per role the preset, the endpoint's host and the model), `panel`, `forest_open`, `forest_close`, `chats_open`, `chats_close`, `pane_tree` (title), `onboarding`, `chat_new`, `chat_open` (title), `chat_rename` (new and old title), `tree_created` (title, leaf count), `tree_placed` (M3 trees: action, title, slot, parent, what moved, proven optimal, J), `tree_judge_failed`, `tree_revisit` (title, count), `draft_fill` (text put into the prompt: explain it back, `/`), `message_jump` (a jump to a message: a leaf, the trail, `/why`), `toast` (its text), `load_failed` (the start or a chat did not load), `sheet_open` (from the view: concepts or model), `tour_step` (step, of, concept, how: `next`, `back`, `key`, or `try`, which pauses the tour), `tour_skip` (at which step, ms since the tour began), `tour_done` (steps, ms), `nav` (every `navigate()`: from, to, via `radial`, `radial_flick`, `key`, `command`, `click`, `link` or `back`, and for the radial menu `ms`, the time to choose) |
+| the store, in every design (`eventsOf` turns each state change into events) | `session_start` (counts, window size, theme, signed in; `userAgent`, `language`, `timeZone`, `screenWidth`, `screenHeight`, `pixelRatio`, `touch`, `search` (the URL parameters the app started with; none carries a secret), `referrer`), `turn_sent` (text, length, words, label, the composer's thinking percent, `squirrel`: [a squirrel idea](#the-squirrel) sent `unchanged` or `edited`, else null), `reply_first` (ms from send to the first text), `reply_done` (text, length, ms since sent, model, stopped), `turn_error`, `turn_stopped`, `retry`, `analysis_shown` (the labels it was judged on, its reasons, new concepts and their labels, new trees), `analysis_failed`, `score` (percent, model), `relabel`, `veil_shown`, `reveal` (the guess, its length, ms veiled), `veil_skip`, `nudge_shown` (the removed classic design; in older logs only), `setting_changed` (`own`: per role the preset, the endpoint's host and the model), `panel`, `forest_open`, `forest_close`, `chats_open`, `chats_close`, `pane_tree` (title), `onboarding`, `chat_new`, `chat_open` (title), `chat_rename` (new and old title), `tree_created` (title, leaf count), `tree_placed` (M3 trees: action, title, slot, parent, what moved, proven optimal, J), `tree_judge_failed`, `tree_revisit` (title, count), `draft_fill` (text put into the prompt: explain it back, `/`), `message_jump` (a jump to a message: a leaf, the trail, `/why`), `toast` (its text), `load_failed` (the start or a chat did not load), `sheet_open` (from the view: concepts or model), `tour_step` (step, of, concept, how: `next`, `back`, `key`, or `try`, which pauses the tour), `tour_skip` (at which step, ms since the tour began), `tour_done` (steps, ms), `nav` (every `navigate()`: from, to, via `radial`, `radial_flick`, `key`, `command`, `click`, `link` or `back`, and for the radial menu `ms`, the time to choose) |
 | the ASCII design (`useStore().track`) | `view_start`, `view_change` (via `key`, `command` or `click`), `pane_action` (`rest_on_leaf` after 400 ms, `open_refs`, `jump_to_message`, `scrub` once it settles; with the concept's label, the view and the scrubber's days), `message_rest` (the pointer rested 400 ms on a message), `why_open`, `radial_open` (alt or touch, the view it opened over), `radial_cancel` (released in the centre, `esc`, another key, focus lost, a tap outside; ms), `nav` for the radial's *new chat* and *study*, `command` (name and argument), `squirrel_poke`, `squirrel_tip` (a tip's button), `concept_try`, `draft_rated` (each rating the fast model gives a draft, with the draft and the `tip` shown), `draft_paste` (the pasted text and the draft's length before it), `compose` (once per sent message: ms from the draft's first key or paste to send, key presses, Backspace/Delete, pastes), `draft_abandoned` (a draft of 5 characters or more emptied by hand, not sent), `hint_hover` (the score line's pop-up, after 400 ms: the label, percent and tip), `transcript_copy` (copied chat text and the message it lies in), `shortcut` (a key outside the prompt: `chat`, `reply` (e/q), `forest`; next to the events of what it did), `forest_zoom`, `forest_filter` (search, filter and grove once they settle), `model_test` (own model: `ok`, `skipped` or the failure's code per role), `suggest_shown` (the ideas and the model), `suggest_click` (the idea put into the prompt, the draft's length before), `quiz_shown` (`source`: `idle`, `button`, `radial`, `command`, `tip`, `leaf` or `forest`; round, leaf, question, model, the leaf's days), `quiz_answered` (rating, ms, ms until the answer was shown, days after), `quiz_dismissed` (closed without a grade: at which step, how), `hover` (the pointer left a place that reacts to hover, after at least 300 ms, every radial option however briefly: `name` (`message`, `leaf`, `line`, `tree`, `diag`, `squirrel`, `radial`), the id of the message, leaf, tree or option (never the word), `ms`, where the pointer was when it began, the window size and the view; `restOn` in `ui.tsx` feeds `src/lib/hoverLog.ts`) |
 | the page (`src/lib/pageEvents.ts`) | `page_hidden`, `page_visible`, `online`, `offline`, `resize` (once the size settled, 500 ms), `idle_start` / `idle_end` (no pointer, key or wheel input for 60 s on a visible page; `idle_end` has the whole quiet time; hiding the page ends it), `client_error` (uncaught errors and rejected promises, at most 10 per visit, the message cut to 500 characters), `click` (every primary press or tap, any design: x and y in the window and its size, the part of the page (`region`, from `src/lib/locate.ts`) and the place inside it (`rx`, `ry`), what was pressed as tag and first class (`target`, never text, `aria-label` or `title`), the view, whether the pane was open, mouse or touch, `sincePrev`: ms since the previous click, null for the first and past 10 s (`CLICK_CHAIN_MS`), and `typed`: a key between the two) |
 | the log itself (`telemetry.ts`) | `events_dropped` |
@@ -303,17 +296,6 @@ Each event has an `id`, its `type`, `clientTs`, and `conversationId` (the chat i
 6. **Brush**: hover a message, and a line is drawn to its node in the tree. Hover a node, and the line runs back. A broad question sent after its follow-ups takes them under it (*moved … under …*).
 7. **Time**: press `]` a few times. Delegated leaves fade, then fall; your own stay.
 8. **Zoom out**: pinch out on the tree or press `f`. Hover *linear regression*: a root labelled *gradient descent* runs to this chat. Click to zoom in, `esc` to step back out.
-9. **Compare**: `/design classic` shows the same conversation in the classic style.
-
-## Demo script, classic style (≈ 3 minutes)
-
-1. **Intro**: the 3-step onboarding explains the glyphs (replay it any time with ⓘ in the panel).
-2. **Read the panel**: the *Who's thinking* bar, the trail (one glyph per prompt), the squirrel and the tree, which already has four concepts. The squirrel holds an acorn in the glyph language (filled / half / hollow) and says what the last prompt meant.
-3. **Delegate**: click the demo chip *"Write me a summary of backpropagation…"* and press ↵. The label appears on the message, the squirrel holds a hollow acorn, and a *Backpropagation* leaf appears. (The classic design has no live score and no speed bump: both were driven by the removed word rules.)
-4. **Retrieve**: send *"Quiz me on the loss function"*, then answer in your own words. The leaf fills in completely.
-5. **Correct Arbor**: click any label under a message to see *why* it was classified that way, and relabel it. The tree updates.
-6. **Brushing & linking**: hover a leaf to light its path down to the roots, read its card and highlight its message, or click it to jump there.
-7. **Zoom out**: click **Forest**, or pinch out on the tree. The camera starts on the current tree and pulls back to the whole forest. Hover a tree to highlight related trees. Click one to zoom in (labels appear, and a drawer lists concepts to revisit). Search for "gradient" to filter. Press `Esc` to step back out one level.
 
 ## The study's two prototypes (A and B)
 
@@ -336,19 +318,18 @@ Everything else is the same: the labels on sent messages, the tree, scoring at s
 
 | Parameter | Effect |
 |---|---|
-| `?intro=0` / `?intro=1` | skip the first-visit tour / show the one-page intro instead (classic: skip / force its onboarding) |
+| `?intro=0` / `?intro=1` | skip the first-visit tour / show the one-page intro instead |
 | `?provider=arbor\|own\|scripted` | live Claude and your saved chats, your own model and your saved chats, or the scripted demo, for this visit (not saved) |
 | `?demo=1` | the scripted demo for this visit, whatever is saved or in `?provider`: no request to the backend at all |
 | `?cond=a\|b` / `?pid=<id>` | the study's prototype and participant, remembered; `?cond=off` forgets them ([above](#the-studys-two-prototypes-a-and-b)) |
 | `?welcome=1` | show the welcome screen (log in, sign up, continue as guest) again; live mode only |
 | `?empty=1` | start the demo from an empty chat (the tree grows from a seed); scripted only |
 | `?nudge=off\|gentle\|active` | nudge level |
-| `?arbor=off` | extension paused (baseline condition for A/B tests) |
+| `?arbor=off` | extension paused for the visit (baseline condition for A/B tests; there is no pause button or command, a paused page shows *resume*) |
 | `?view=forest&tree=sql` | open the forest, optionally focused on a tree (older form of `#/forest/sql`, see [Navigation](#navigation)) |
 | `?theme=light\|dark` | force a theme |
 | `?panel=0` | start with the panel closed |
 | `?mascot=0` / `?mascot=1` | hide / show the squirrel (e.g. to test whether it changes behaviour) |
-| `?design=ascii\|classic` | design style (the choice is remembered) |
 | `?layout=outline` | ASCII style: start with the outline view of the tree |
 | `?tree=fold` | new chats use M3's fold template (2 trees, 4 children, 3 visible + *▸ more*) instead of 4 / 3 / 3 |
 
@@ -387,9 +368,6 @@ Example baseline vs. treatment: `/?intro=0&arbor=off` and `/?intro=0&nudge=activ
 | ASCII style: the interaction concepts and their *try it* actions | `src/designs/ascii/Concepts.tsx` |
 | ASCII style: slash commands | `useCommands()` in `src/designs/ascii/Composer.tsx` |
 | ASCII style: squirrel drawing and what it says | `src/designs/ascii/Squirrel.tsx`, `Companion` in `src/designs/ascii/Pane.tsx`; its bubble, quiz card and idle watcher: `Ideas.tsx`, `Quiz.tsx`, `SquirrelWatch.tsx` |
-| Classic style: colours, typography, dark mode | tokens at the top of `src/designs/classic/styles.css` |
-| Classic style: squirrel | `src/designs/classic/components/Squirrel.tsx`, `Mascot` in `.../Panel.tsx` |
-| Tree and forest geometry (classic) | `src/lib/layout.ts` |
 
 Every model backend is a `Provider` (`src/ai/provider.ts`) that returns the same shapes: a streamed reply, and a `TurnAnalysis` for each prompt. `ScriptedProvider`, `ArborProvider` (live, through the backend) and `OwnProvider` (your own endpoints, per role) exist. The designs never talk to a provider or to `src/data/` directly.
 
@@ -413,7 +391,7 @@ The store (`lib/state.ts`) keeps canonical entities (concepts, attempts, trees, 
 |---|---|
 | **Visibility of system status** (Nielsen #1) | Live score above the prompt (blurred until it fits the text), balance bar, trail, streaming replies, leaves sprouting as topics come up. The squirrel mirrors the score, even in the periphery |
 | **Match with the real world** (#2) | Tree → grove → forest metaphor. Your own thinking makes leaves "grow in", delegated knowledge stays hollow. Shared concepts are roots (the "wood wide web") |
-| **User control & freedom** (#3) | The veil is skippable (↵). Three nudge levels. Arbor can be paused. Every label can be corrected |
+| **User control & freedom** (#3) | The veil is skippable (↵). Three nudge levels. Every label can be corrected |
 | **Consistency & standards** (#4) | One glyph language (●◑○) and one vocabulary everywhere: tags, lens, tree, forest, sidebar, legend. Two meaning colours only |
 | **Error prevention** (#5) | The score while typing is *feedforward*: it shows before sending how the prompt reads |
 | **Recognition over recall** (#6) | The tree shows what you covered. The legend is always visible. Labels are readable at every zoom level (screen-space names) |
@@ -465,7 +443,6 @@ src/
     time.ts               ISO date helpers
     api.ts, session.ts    calls to the backend Worker (typed errors, SSE) and the anonymous session
     asciiTree.ts          the tree on a character grid: botanical layout and outline
-    layout.ts, camera.ts  SVG tree + forest layout and camera (classic)
   ai/
     provider.ts           the Provider interface every model backend implements
     providers.ts          which provider answers (URL parameter, setting, build default)
@@ -478,7 +455,7 @@ src/
     forest.ts             past trees (demo fixture)
   test/                   test helpers: a store without React, graph builders, a fake backend (also an in-memory one with persistence), localStorage
   shared/
-    AsciiTreeView.tsx     the animated ASCII tree (ASCII style; kept here so other styles can reuse it)
+    AsciiTreeView.tsx     the animated ASCII tree (ASCII style)
   designs/
     ascii/
       App.tsx             layout, global keys, toast
@@ -493,7 +470,4 @@ src/
       Concepts.tsx        interaction concepts (one list) for the sheet and the tour, the one-page intro
       Tour.tsx            guided first-run tour: spotlight + card per concept (step model in lib/tour.ts)
       Squirrel.tsx, Md.tsx, ui.tsx, ascii.css
-    classic/
-      App.tsx, styles.css
-      components/         Host, Chat, Panel, Forest, TreeSvg, Glyph, Overlays, Squirrel
 ```

@@ -409,16 +409,9 @@ function useCommands(): Cmd[] {
         run: () => (dispatch({ type: 'panel', open: true }), navigate({ kind: 'settings' }, { via: 'command' })),
       },
       { name: 'model', desc: 'set up your own model: endpoint, key, test', run: () => ui.setSheet('model', 'command') },
-      {
-        name: 'design',
-        args: 'ascii|classic',
-        desc: 'switch the design style',
-        run: (a) => pick(a, ['ascii', 'classic'] as const, (v) => set({ design: v }), 'design'),
-      },
       { name: 'squirrel', desc: s.mascot ? 'hide the squirrel' : 'show the squirrel', run: () => set({ mascot: !s.mascot }) },
-      s.enabled
-        ? { name: 'pause', desc: 'pause arbor: the plain chat, nothing labelled', run: () => set({ enabled: false }) }
-        : { name: 'resume', desc: 'resume arbor', run: () => set({ enabled: true }) },
+      // Paused only through `?arbor=off` (the study's baseline); there is no pause command any more.
+      ...(s.enabled ? [] : [{ name: 'resume', desc: 'resume arbor', run: () => set({ enabled: true }) }]),
       // Accounts are a live-mode thing: the demo saves nothing.
       ...(mode === 'demo'
         ? []

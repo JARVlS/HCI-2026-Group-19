@@ -229,10 +229,6 @@ export function Concepts() {
             </li>
           ))}
         </ol>
-        <p className="a-sheet-foot a-dim">
-          one store, many designs: the conversation, the judge and the scripted assistant are shared. type <K>/design classic</K>{' '}
-          to compare.
-        </p>
       </div>
     </div>
   );

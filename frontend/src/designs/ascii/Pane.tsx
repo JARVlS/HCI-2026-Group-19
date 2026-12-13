@@ -565,7 +565,9 @@ function Settings({ open, setOpen }: { open: boolean; setOpen: (o: boolean) => v
           <p className="a-set-desc a-dim">
             {providerNote(s.provider)}{' '}
             {s.provider === 'own' && (
-              <button className="a-btn" onClick={() => (setSheet('model'), close())}>
+              // Opening a sheet replaces the pop-up's view (`app.navigate`), which closes it. A `close()`
+              // after it would navigate again, to the chat, and shut the sheet at once.
+              <button className="a-btn" onClick={() => setSheet('model')}>
                 set up your model
               </button>
             )}
@@ -638,23 +640,8 @@ function Settings({ open, setOpen }: { open: boolean; setOpen: (o: boolean) => v
               ]}
             />
           </div>
-          <div className="a-set">
-            <span className="a-set-k">design</span>
-            <Radios
-              label="Design style"
-              value={s.design}
-              onChange={(v) => set({ design: v })}
-              options={[
-                { v: 'ascii', label: 'ascii' },
-                { v: 'classic', label: 'classic' },
-              ]}
-            />
-          </div>
           <p className="a-pop-actions">
-            <button className="a-btn" onClick={() => (set({ enabled: false }), close())}>
-              pause arbor
-            </button>
-            <button className="a-btn" onClick={() => (setSheet('concepts'), close())}>
+            <button className="a-btn" onClick={() => setSheet('concepts')}>
               concepts
             </button>
             <button className="a-btn" onClick={() => (dispatch({ type: 'onboarding', open: true }), close())}>

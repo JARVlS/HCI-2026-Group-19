@@ -76,7 +76,8 @@ function loadSettings(storage: KeyValue | null): Omit<Settings, 'provider'> {
   try {
     const raw = stored(storage, SETTINGS_KEY);
     const { provider: _, ...saved } = raw ? JSON.parse(raw) : {};
-    return { ...defaults, ...saved, own: parseSetup(saved.own) };
+    // A saved `design: 'classic'` or `enabled: false` is from before both switches were removed (13 Dec).
+    return { ...defaults, ...saved, design: 'ascii', enabled: true, own: parseSetup(saved.own) };
   } catch {
     return { ...defaults, own: parseSetup(null) };
   }
@@ -93,7 +94,7 @@ function demoWorld(empty: boolean) {
 
 /**
  * URL parameters for demos and user tests, e.g.
- * `?design=ascii&intro=0&view=forest&theme=dark&empty=1&nudge=gentle&arbor=off&mascot=0&provider=arbor|own&demo=1`.
+ * `?intro=0&view=forest&theme=dark&empty=1&nudge=gentle&arbor=off&mascot=0&provider=arbor|own&demo=1`.
  * `?demo=1` forces the scripted demo for the visit, whatever is saved or in `?provider`.
  */
 export function initialState(p: URLSearchParams, storage: KeyValue | null, build?: string, hash = ''): State {
@@ -107,14 +108,12 @@ export function initialState(p: URLSearchParams, storage: KeyValue | null, build
   if (p.get('arbor') === 'on') settings.enabled = true;
   if (p.get('mascot') === '0') settings.mascot = false;
   if (p.get('mascot') === '1') settings.mascot = true;
-  const design = p.get('design');
-  if (design === 'ascii' || design === 'classic') settings.design = design;
   // A first visit (demo or live) starts on the guided tour (M11 U1), where it was left if it was
   // left mid-way; `?intro=0` skips it, `?intro=1` shows the one-page intro instead, a hash that names
-  // another view goes there. The classic design keeps its own intro stepper (demo only, as before).
+  // another view goes there.
   const fresh = p.get('intro') !== '0' && stored(storage, ONBOARD_KEY) !== '1';
   const first = initialView(hash, p);
-  const tour = settings.design === 'ascii' && fresh && p.get('intro') !== '1' && first.kind === 'chat';
+  const tour = fresh && p.get('intro') !== '1' && first.kind === 'chat';
   // Live mode starts empty and loads (`Live.boot`); the demo has its world at once.
   const world = provider === 'scripted' ? demoWorld(p.get('empty') === '1') : { domain: EMPTY, activeConversationId: '', demoPrompts: [] };
   return {
@@ -136,7 +135,7 @@ export function initialState(p: URLSearchParams, storage: KeyValue | null, build
       composer: { lens: null, nudge: false },
       flash: null,
       // The one-page intro: from the navigation (intro button, `/intro`, the empty chat's link) or `?intro=1`.
-      onboarding: p.get('intro') === '1' || (settings.design === 'classic' && provider === 'scripted' && fresh),
+      onboarding: p.get('intro') === '1',
       toast: null,
       paneTreeId: null,
     },

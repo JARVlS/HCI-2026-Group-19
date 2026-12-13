@@ -42,7 +42,7 @@ const QUIZ_ON_REQUEST = 'If the student asks to be quizzed, ask one short questi
 
 const LENGTH = 'Keep every answer under 120 words unless the student asks for a longer one: cut detail, not the core idea. Answer in the language the student writes in.';
 
-/** The chat shows only this markdown subset (`designs/ascii/Md.tsx`, `designs/classic/components/Markdown.tsx`). */
+/** The chat shows only this markdown subset (`designs/ascii/Md.tsx`). */
 export const FORMAT =
   'The chat shows only paragraphs, "- " lists (with an empty line before the list), **bold** and *italic*. ' +
   'No headings, tables, numbered lists, code blocks or LaTeX. Write formulas in plain text without underscores, e.g. a^2 + b^2 = c^2.';

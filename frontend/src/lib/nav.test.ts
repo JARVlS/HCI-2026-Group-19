@@ -204,6 +204,19 @@ describe('navigate and the history', () => {
     expect(view()).toEqual({ kind: 'forest' });
   });
 
+  it('a sheet opened from the settings pop-up replaces it and stays open; back returns to the chat', () => {
+    const { a, win, view } = demo();
+    a.navigate({ kind: 'settings' }, { via: 'click' });
+    // settings → own model → "set up your model" (Pane.tsx): only this navigation, no close() after it,
+    // which would navigate to the chat and shut the sheet in the same click (the bug of 13 Dec).
+    a.navigate({ kind: 'settings', section: 'model' }, { via: 'click' });
+    expect(view()).toEqual({ kind: 'settings', section: 'model' });
+    expect(win.location.hash).toBe('#/settings/model');
+    a.back();
+    vi.runAllTimers();
+    expect(view()).toEqual({ kind: 'chat' });
+  });
+
   it('a deep link opens that view (forest on a tree, a sheet)', () => {
     expect(demo('#/forest/t1').view()).toEqual({ kind: 'forest', treeId: 't1' });
     expect(demo('#/settings/model').view()).toEqual({ kind: 'settings', section: 'model' });
