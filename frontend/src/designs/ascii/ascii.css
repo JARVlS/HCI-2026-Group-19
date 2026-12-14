@@ -1216,6 +1216,30 @@ body {
 .a-modeline .a-k {
   background: var(--text-3);
 }
+.a-ml-global {
+  display: flex;
+  gap: 1ch;
+}
+/* A key hint that does what its key does (useGlobalAction). */
+.a-ml-hint {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.a-ml-hint:hover,
+.a-ml-hint:focus-visible {
+  color: var(--text);
+}
+.a-ml-hint:hover .a-k,
+.a-ml-hint:focus-visible .a-k {
+  background: var(--text-2);
+}
+.a-ml-time-keys .a-ml-hint + .a-ml-hint {
+  margin-left: 0.5ch;
+}
 
 /* ───────────── Drawn links ───────────── */
 .a-links {

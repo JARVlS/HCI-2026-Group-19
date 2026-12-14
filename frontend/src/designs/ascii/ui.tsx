@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { HoverName, PaneKind, TreeView, ViewVia } from '../../lib/events';
 import { HoverClock } from '../../lib/hoverLog';
 import { MODE_SCORE } from '../../lib/modes';
+import { TIME_MAX, TIME_TICKS } from '../../lib/retention';
 import { sheetOf, type NavVia, type Sheet } from '../../lib/nav';
 import { useStore } from '../../lib/store';
 import type { Mode } from '../../lib/types';
@@ -318,6 +319,49 @@ export const lowerProse = (s: string) =>
 
 /** Reasons, lower-cased and without the quoted words the evidence already points at. */
 export const shortReason = (r: string) => lower(r.replace(/\s*\(“[^”]*”\)/, ''));
+
+/** The keys that work everywhere (outside text fields), shown on the right of the modeline. */
+export type GlobalKey = '/' | 'i' | '?' | 't' | 'f' | 'c' | '[' | ']';
+export const GLOBAL_KEYS: readonly string[] = ['/', 'i', '?', 't', 'f', 'c', '[', ']'];
+
+/**
+ * What a global key does, for the key handler (App.tsx) and for clicks on its hint in the
+ * modeline, so both do exactly the same. `via` goes to the usage log. Returns false when the key
+ * does nothing right now (t and c while the forest is open).
+ */
+export function useGlobalAction() {
+  const { state, navigate, back } = useStore();
+  const ui = useUi();
+  const forest = state.ui.view.kind === 'forest';
+  return useCallback(
+    (key: GlobalKey, via: 'key' | 'click'): boolean => {
+      const stops = TIME_TICKS.map((t) => t.days);
+      if (key === '/') ui.fill('/');
+      else if (key === 'i') ui.focusPrompt();
+      else if (key === '?') ui.setSheet(ui.sheet ? null : 'concepts', via);
+      else if (key === 't' && !forest) ui.setView(ui.view === 'tree' ? 'outline' : 'tree', via);
+      else if (key === 'f') {
+        if (forest) back(undefined, via);
+        else navigate({ kind: 'forest' }, { via });
+      } else if (key === 'c' && !forest) navigate({ kind: 'chats' }, { via });
+      else if (key === ']') ui.setDays(stops.find((d) => d > ui.days) ?? TIME_MAX);
+      else if (key === '[') ui.setDays([...stops].reverse().find((d) => d < ui.days) ?? 0);
+      else return false;
+      return true;
+    },
+    [ui, forest, navigate, back],
+  );
+}
+
+/** A key hint in the modeline that does what the key does when clicked. */
+export function KeyButton({ k, label, children }: { k: GlobalKey; label: string; children: ReactNode }) {
+  const act = useGlobalAction();
+  return (
+    <button type="button" className="a-ml-hint" title={`${label} (${k})`} onMouseDown={(e) => e.preventDefault()} onClick={() => act(k, 'click')}>
+      {children}
+    </button>
+  );
+}
 
 /** Is the keyboard event aimed at a text field? */
 export const typing = (e: KeyboardEvent | React.KeyboardEvent) => {

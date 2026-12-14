@@ -3,7 +3,7 @@ import { mean, pct } from '../../lib/modes';
 import { thinkingShare } from '../../lib/scores';
 import { formatDays } from '../../lib/retention';
 import { useStore } from '../../lib/store';
-import { K, useUi } from './ui';
+import { K, KeyButton, useUi } from './ui';
 
 /**
  * The modeline: like vim's "-- INSERT --", it always says who is thinking right now, in the
@@ -98,7 +98,27 @@ export function Modeline() {
         {mode === 'live' && <SyncState />}
         {settings.enabled && you !== null && <span>you {you}%</span>}
         <span className="a-ml-global">
-          <K>t</K> {view === 'tree' ? 'outline' : 'tree'} <K>f</K> forest <K>c</K> chats <K>[ ]</K> time <K>?</K> concepts
+          <KeyButton k="t" label={`show the ${view === 'tree' ? 'outline' : 'tree'}`}>
+            <K>t</K> {view === 'tree' ? 'outline' : 'tree'}
+          </KeyButton>
+          <KeyButton k="f" label="forest">
+            <K>f</K> forest
+          </KeyButton>
+          <KeyButton k="c" label="chats">
+            <K>c</K> chats
+          </KeyButton>
+          <span className="a-ml-time-keys">
+            <KeyButton k="[" label="back in time">
+              <K>[</K>
+            </KeyButton>
+            <KeyButton k="]" label="forward in time">
+              <K>]</K>
+            </KeyButton>{' '}
+            time
+          </span>
+          <KeyButton k="?" label="concepts">
+            <K>?</K> concepts
+          </KeyButton>
         </span>
       </span>
     </footer>

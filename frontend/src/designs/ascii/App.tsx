@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { TIME_MAX, TIME_TICKS } from '../../lib/retention';
 import { useStore } from '../../lib/store';
 import { ChatList, LeafRefs } from './Chats';
 import { Composer } from './Composer';
@@ -14,7 +13,7 @@ import { Radial } from './Radial';
 import { SquirrelWatch } from './SquirrelWatch';
 import { Tour } from './Tour';
 import { Transcript } from './Transcript';
-import { SidebarButton, UiProvider, typing, useUi } from './ui';
+import { GLOBAL_KEYS, SidebarButton, UiProvider, typing, useGlobalAction, useUi, type GlobalKey } from './ui';
 import './ascii.css';
 
 /**
@@ -30,8 +29,9 @@ export default function AsciiApp() {
 }
 
 function Shell() {
-  const { state, dispatch, busy, stop, track, navigate, back } = useStore();
+  const { state, dispatch, busy, stop, track } = useStore();
   const ui = useUi();
+  const act = useGlobalAction();
   const forest = state.ui.view.kind === 'forest';
   const { theme } = state.settings;
 
@@ -42,22 +42,14 @@ function Shell() {
   }, [theme]);
 
   // Global keys (when no text field has focus). Overlays handle their own keys first. Each one used is logged.
+  // The modeline's hints run the same actions on click (useGlobalAction).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
-      const stops = TIME_TICKS.map((t) => t.days);
       const key = e.key;
-      if (key === '/') ui.fill('/');
-      else if (key === 'i') ui.focusPrompt();
-      else if (key === '?') ui.setSheet(ui.sheet ? null : 'concepts', 'key');
-      else if (key === 't' && !forest) ui.setView(ui.view === 'tree' ? 'outline' : 'tree', 'key');
-      else if (key === 'f') {
-        if (forest) back();
-        else navigate({ kind: 'forest' }, { via: 'key' });
-      } else if (key === 'c' && !forest) navigate({ kind: 'chats' }, { via: 'key' });
-      else if (key === ']') ui.setDays(stops.find((d) => d > ui.days) ?? TIME_MAX);
-      else if (key === '[') ui.setDays([...stops].reverse().find((d) => d < ui.days) ?? 0);
-      else if (key === 'Escape') {
+      if (GLOBAL_KEYS.includes(key)) {
+        if (!act(key as GlobalKey, 'key')) return;
+      } else if (key === 'Escape') {
         if (busy) stop();
         ui.setWhy(null);
         dispatch({ type: 'highlight', ids: [] });
@@ -67,7 +59,7 @@ function Shell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [ui, forest, dispatch, busy, stop, track, navigate, back]);
+  }, [ui, act, dispatch, busy, stop, track]);
 
   return (
     <div className="ascii">
