@@ -4,6 +4,7 @@ import { Dtw } from './Dtw';
 import { eventsOfTypes, forgetToken, keepToken, readToken, save, TABLES, tableCsv, visitsPage, type Table } from './client';
 import { Heatmap } from './Heatmap';
 import { Legend } from './Legend';
+import { ReportExport } from './ReportExport';
 import { Timeline } from './Timeline';
 import { Visits } from './Visits';
 import { visitKey, type AdminEvent, type AdminVisit } from './visit';
@@ -11,7 +12,7 @@ import { visitKey, type AdminEvent, type AdminVisit } from './visit';
 /**
  * The logs page (`logs.html`, served at /logs): the usage log for the study team. A token gate,
  * the visits, one visit's timeline, the heatmap, the self-thinking curves, the legend of what is
- * logged, and downloads. Not linked from
+ * logged, downloads, and the export for the report. Not linked from
  * the app; members get the url. Everything goes through the backend's admin routes with the
  * admin token, which stays in this tab's sessionStorage.
  */
@@ -136,6 +137,7 @@ function Viewer({ token, onRejected, onForget }: { token: string; onRejected: (m
         <section className="l-side" aria-label="visits">
           <Visits {...list} selected={selected} onSelect={(v) => (setView('visit'), setSelected(v))} onReload={() => void load(null)} onOlder={() => void load(list.next)} onRetry={() => void load(list.last)} />
           <Downloads token={token} fail={fail} />
+          <ReportExport token={token} fail={fail} />
         </section>
         <section className="l-detail" aria-label={view === 'dtw' ? 'self-thinking' : 'timeline'}>
           {view === 'dtw' ? (
