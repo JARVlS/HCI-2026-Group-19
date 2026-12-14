@@ -289,6 +289,15 @@ code {
   flex-wrap: wrap;
   gap: 2px 2ch;
 }
+/* The report export: one option per line, text fields take the rest of the line. */
+.l-report .l-check {
+  display: flex;
+  align-items: center;
+}
+.l-report .l-check .l-input {
+  flex: 1;
+  min-width: 0;
+}
 
 /* One visit */
 .l-detail-head {

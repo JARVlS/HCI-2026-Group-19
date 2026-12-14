@@ -52,6 +52,10 @@ id, the user's condition and the server time.
 
 ## Measures you can compute today
 
+*14 Dec 2026:* the logs page's **for the report (zip)** computes these per participant and per
+sent message, with the A/B comparisons (see `frontend/README.md` → logs page, and the zip's
+`README.txt` for every column). The definitions below are the ones it uses.
+
 - **Active time per visit:** last minus first event, minus `page_hidden` → `page_visible`
   stretches, minus `idle_end.ms`.
 - **Time per pane view:** from `view_start`, `view_change`, the hidden and idle stretches (the logs

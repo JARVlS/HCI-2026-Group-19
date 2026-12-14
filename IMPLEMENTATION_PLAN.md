@@ -1414,6 +1414,11 @@ above, which now concern only the concept trees of older messages.
 - [ ] **R4 Classifier validity:** analyze the M4 eval harness output and M9's `eval:linter` (agreement, Cohen's κ vs.
       team labels, confusion matrix). Goes into the report's apparatus/limitations.
 - [ ] **R5 Study stats:** export → tests and plots per the lecture's analysis slides.
+      *14 Dec 2026:* the export half is built: the logs page's *for the report (zip)* turns the
+      whole log into per-participant and per-message tables, the debrief, descriptives and A vs B
+      tests (exact Mann-Whitney and permutation p, rank-biserial r, bootstrap CI; A split at the tip,
+      13 Dec 12:00 UTC), no texts unless asked (`frontend/src/logs/report.ts`). Open: the plots, and
+      the primary test re-run in a stats package.
 
 ### M7 Bring your own key (FE, right after the freeze, before Demo Day) ⇢ M4
 Cheap once M4 exists, because all prompts and schemas are already client-side. It can be pulled
