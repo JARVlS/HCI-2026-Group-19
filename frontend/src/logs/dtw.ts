@@ -51,8 +51,11 @@ export function dtw(a: readonly number[], b: readonly number[], cost: Cost = abs
   return { distance, normalized: distance / path.length, path };
 }
 
-/** The index of the series with the smallest summed DTW cost to all the others (the first on a tie). */
-function medoid(series: readonly (readonly number[])[]): number {
+/**
+ * The index of the series with the smallest summed DTW cost to all the others (the first on a tie),
+ * among those `allowed` (default: all).
+ */
+function medoid(series: readonly (readonly number[])[], allowed: (s: readonly number[]) => boolean = () => true): number {
   const sums = series.map(() => 0);
   for (let i = 0; i < series.length; i++)
     for (let j = i + 1; j < series.length; j++) {
@@ -60,20 +63,35 @@ function medoid(series: readonly (readonly number[])[]): number {
       sums[i] += d;
       sums[j] += d;
     }
-  return sums.indexOf(Math.min(...sums));
+  let best = -1;
+  for (let i = 0; i < series.length; i++) if (allowed(series[i]) && (best < 0 || sums[i] < sums[best])) best = i;
+  return best;
 }
 
 /**
- * DTW barycenter averaging (Petitjean, Ketterlin and Gançarski 2011): start at the medoid; align
- * every series to the current average; replace each point of the average by the mean of the values
- * matched to it; repeat until it stops moving. As in the paper it aligns with squared differences,
- * which is what makes the mean the right update. The result has the medoid's length. Empty series
- * are left out; null when nothing is left.
+ * How long the mean curve is: the most messages that at least two series reached (the second
+ * longest length), so the curve runs as far as there is something to average, but not along a
+ * single chat's tail. One series: its own length.
+ */
+export function meanLength(series: readonly (readonly number[])[]): number {
+  const lengths = series.map((s) => s.length).sort((a, b) => b - a);
+  return lengths.length > 1 ? lengths[1] : (lengths[0] ?? 0);
+}
+
+/**
+ * DTW barycenter averaging (Petitjean, Ketterlin and Gançarski 2011): start at a typical series;
+ * align every series to the current average; replace each point of the average by the mean of the
+ * values matched to it; repeat until it stops moving. As in the paper it aligns with squared
+ * differences, which is what makes the mean the right update. DBA keeps the length it starts with,
+ * so the start sets it: the medoid of the series that reach `meanLength`, cut to that length (the
+ * plain medoid tends to be a short chat, and the curve stopped early). Empty series are left out;
+ * null when nothing is left.
  */
 export function dba(series: readonly (readonly number[])[], iterations = 30): number[] | null {
   const all = series.filter((s) => s.length > 0);
   if (!all.length) return null;
-  let center = [...all[medoid(all)]];
+  const length = meanLength(all);
+  let center = all[medoid(all, (s) => s.length >= length)].slice(0, length);
   for (let round = 0; round < iterations; round++) {
     const sum = center.map(() => 0);
     const count = center.map(() => 0);

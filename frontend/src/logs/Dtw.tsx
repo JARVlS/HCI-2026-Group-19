@@ -116,7 +116,7 @@ export function Results({ chats, unplaced, people }: Extracted & { people: Peopl
             <GroupStats analysis={analysis} />
             <MeanChart analysis={analysis} />
             <p className="l-dim">
-              the mean curve is a DTW barycenter (DBA): chats are warped onto each other before averaging, so its position 3 is not “the average third message”. its length is that of the most typical chat.
+              the mean curve is a DTW barycenter (DBA): chats are warped onto each other before averaging, so its position 3 is not “the average third message”. it runs as far as at least two chats of the prototype go (the second longest chat); it starts from the most typical of the chats that long.
             </p>
           </section>
           <section aria-labelledby="l-dtw-chats">
