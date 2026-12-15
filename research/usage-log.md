@@ -98,7 +98,10 @@ mean.
   cost ÷ number of matched pairs (of equally cheap paths, the shortest), so chats of different
   length can be compared. 0 = alike; two flat curves are as far apart as their levels.
 - **Mean curve:** DTW barycenter averaging (DBA, Petitjean et al. 2011) per prototype, starting at
-  the most typical chat (the medoid), whose length it keeps. As in the paper, DBA aligns with
+  the most typical chat (the medoid) among those with at least *m* messages, cut to *m*, where *m*
+  is the most messages that at least two chats of the prototype reached (one chat: its length).
+  DBA keeps the length it starts with, so the curve covers *m* positions (until 15 Dec 2026 it
+  started at the overall medoid, usually a short chat, and stopped early). As in the paper, DBA aligns with
   squared differences; all reported distances use absolute differences.
 - **Per chat:** mean; trend = mean of the second half − mean of the first (an odd middle value is
   in neither); distance to each mean curve.

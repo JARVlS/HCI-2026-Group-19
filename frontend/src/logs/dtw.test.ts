@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dba, dtw } from './dtw';
+import { dba, dtw, meanLength } from './dtw';
 
 describe('dtw', () => {
   it('a stretched copy is at distance 0, with the stretch in the path', () => {
@@ -97,14 +97,14 @@ describe('dba', () => {
     ).toEqual([0, 0, 10]);
   });
 
-  it('has the length of the medoid, the series closest to the others', () => {
+  it('runs as long as at least two series do', () => {
     expect(
       dba([
         [50, 50],
         [50, 50, 50],
         [50, 50, 50],
       ]),
-    ).toEqual([50, 50]);
+    ).toEqual([50, 50, 50]);
     expect(
       dba([
         [0, 100, 0, 100],
@@ -112,5 +112,16 @@ describe('dba', () => {
         [20, 30, 41],
       ]),
     ).toHaveLength(3);
+    // Mostly short chats: the curve still reaches the second longest, not the typical short one.
+    const curve = dba([[40, 40], [40, 40], [40, 40], [40, 40, 40, 40, 40], [40, 40, 40, 40, 40, 40, 40, 40]])!;
+    expect(curve).toHaveLength(5);
+    expect(curve.every((v) => Math.abs(v - 40) < 1e-9)).toBe(true);
+  });
+
+  it('meanLength: the second longest length, or the only one', () => {
+    expect(meanLength([])).toBe(0);
+    expect(meanLength([[1, 2, 3]])).toBe(3);
+    expect(meanLength([[1], [1, 2, 3, 4], [1, 2]])).toBe(2);
+    expect(meanLength([[1, 2, 3], [1], [1, 2, 3]])).toBe(3);
   });
 });
