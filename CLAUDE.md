@@ -18,6 +18,7 @@ cd frontend && npm run dev                            # http://localhost:5173
 cd backend && uv run --group test pytest -q          # unit tests (CPython, fake D1)
 cd backend && bash tests/smoke.sh                     # real Workers runtime, fake model API
 cd frontend && npm run eval:linter                    # linter vs labelled prompts (offline; + fast model with VITE_API_URL)
+cd frontend && npm run eval:tree                      # tree judge + M3 placement on small cases (needs VITE_API_URL)
 ```
 
 Local dev talks to `VITE_API_URL` (`frontend/.env.development`: `http://localhost:8787`). To use

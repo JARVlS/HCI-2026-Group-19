@@ -912,6 +912,16 @@ another tree through the concepts it touched). Demo: the seed chat starts as an 
    characters), so "why?" or an answer to the tutor's question can be judged; earlier prompts get
    none. A prompt the answer leaves out counts as 1. Not done: M3's cache by hash, temperature 0
    (the API rejects it, ADR-3 notes). **The prompt has not been run against a real model yet.**
+   *Amended 17 Dec 2026 (after the study):* **rootFit is judged against the existing prompts**, not
+   in isolation: a prompt that continues an existing prompt's subject gets rootFit ≤ 2 when some
+   asChildOf is 4–5, ≤ 3 when the best is 3. Why: judged alone, a self-contained follow-up ("what
+   if I run Whisper next to the LLM?") got rootFit 4 = asChildOf 4, and on a tie M3 opens a new tree
+   (root slot S2 costs 1.08 s, child slot S1.1 1.34 s, so a branch needs asChildOf − rootFit ≥ 1);
+   chats grew many one-prompt trees. M3's oracle, which its weights and results come from, gives
+   every non-root prompt root 2, so the cap brings the live judge closer to M3; the optimiser,
+   weights, template and fixtures are unchanged. Measured with the new `npm run eval:tree`
+   (`frontend/eval/results/tree-2026-12-17.md`, draft labels): 14/16 before, 18/18 after. Trees
+   placed during the study (9–14 Dec) used the earlier prompt.
 4. **Names** (M3 has no rule): a noun phrase of 1–5 words, sentence case, at most 34 characters,
    never generic ("Side question(s)", "Other", "Follow-up", "Question", "Answer", …), unique in the
    chat (a word of the prompt, else "(2)"); a generic or empty title is replaced by the prompt's
