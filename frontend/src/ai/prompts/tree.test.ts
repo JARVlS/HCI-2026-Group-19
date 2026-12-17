@@ -32,6 +32,12 @@ describe('tree judge prompt (ADR-18)', () => {
     expect(TREE_SYSTEM).toContain('Side question');
   });
 
+  it('rootFit is judged against the existing prompts: a follow-up that fits under one is capped (17 Dec)', () => {
+    expect(TREE_SYSTEM).toContain('Judge it against the existing prompts, not in isolation');
+    expect(TREE_SYSTEM).toMatch(/4 or 5 in asChildOf, rootFit is at most 2/);
+    expect(TREE_SYSTEM).toMatch(/highest is 3, rootFit is at most 3/);
+  });
+
   it('the shuffle is fixed per prompt (M3: shuffled with a fixed seed)', () => {
     const many = { ...input, nodes: Array.from({ length: 8 }, (_, i) => ({ id: `m${i}`, title: `T${i}`, text: `text ${i}` })) };
     expect(treeCall(many).user).toBe(treeCall(many).user);
